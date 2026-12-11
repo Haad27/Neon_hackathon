@@ -1,14 +1,36 @@
 import { GoogleGenAI } from '@google/genai';
 import { query } from '../db/pool';
 
+let cachedClient: GoogleGenAI | null = null;
+
 function getClient(): GoogleGenAI | null {
   const apiKey = process.env.GEMINI_API_KEY;
   if (!apiKey) return null;
-  return new GoogleGenAI({ apiKey });
+  if (!cachedClient) {
+    cachedClient = new GoogleGenAI({ apiKey });
+  }
+  return cachedClient;
 }
 
-const TEXT_MODELS = ['gemini-3.5-flash-lite', 'gemini-2.5-flash', 'gemini-2.5-flash-lite'];
-const VOICE_MODELS = ['gemini-3.5-flash-lite', 'gemini-2.5-flash', 'gemini-2.5-flash-lite'];
+// Fast, valid Gemini models: flash-lite first for instant text replies, flash first for accurate multilingual audio (EN/UR/Roman UR)
+const TEXT_MODELS = ['gemini-2.5-flash-lite', 'gemini-2.5-flash'];
+const VOICE_MODELS = ['gemini-2.5-flash', 'gemini-2.5-flash-lite'];
+
+function withTimeout<T>(promise: Promise<T>, ms: number, label: string): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error(`${label} timed out after ${ms}ms`)), ms);
+    promise.then(
+      (val) => {
+        clearTimeout(timer);
+        resolve(val);
+      },
+      (err) => {
+        clearTimeout(timer);
+        reject(err);
+      }
+    );
+  });
+}
 
 let cachedCatalog: { products: ProductCatalogRow[]; categories: string[]; summary: string; fetchedAt: number } | null = null;
 
@@ -33,7 +55,8 @@ async function getCachedCatalog(): Promise<{ products: ProductCatalogRow[]; cate
 
 async function generateWithFallback(
   models: string[],
-  contents: unknown
+  contents: unknown,
+  timeoutMs = 10000
 ): Promise<{ text: string; modelUsed: string }> {
   const ai = getClient();
   if (!ai) {
@@ -43,10 +66,19 @@ async function generateWithFallback(
   let lastErr: unknown = null;
   for (const model of models) {
     try {
-      const response = await ai.models.generateContent({
-        model,
-        contents: contents as never,
-      });
+      const response = await withTimeout(
+        ai.models.generateContent({
+          model,
+          contents: contents as never,
+          config: {
+            responseMimeType: 'application/json',
+            temperature: 0.2,
+            thinkingConfig: { thinkingBudget: 0 },
+          },
+        }),
+        timeoutMs,
+        `Gemini(${model})`
+      );
       const text = response.text?.trim() || '';
       if (text) {
         return { text, modelUsed: model };
@@ -430,7 +462,11 @@ Return ONLY valid JSON (no markdown fences):
         ]
       : prompt;
 
-    const res = await generateWithFallback(hasAudio ? VOICE_MODELS : TEXT_MODELS, contents);
+    const res = await generateWithFallback(
+      hasAudio ? VOICE_MODELS : TEXT_MODELS,
+      contents,
+      hasAudio ? 18000 : 10000
+    );
     const cleaned = res.text.replace(/```json|```/g, '').trim();
     const parsed = JSON.parse(cleaned);
     const explicitLanguagePreference = parseOptionalLanguage(parsed.explicitLanguagePreference);

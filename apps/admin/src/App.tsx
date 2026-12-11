@@ -744,8 +744,8 @@ export default function App() {
             {[
               { label: 'Storefront', url: 'https://neon-ecommerce-phi.vercel.app/' },
               { label: 'TCS Courier', url: 'https://tcs-service-beta.vercel.app/' },
-              { label: 'Staff Kiosk', url: 'http://localhost:3003' },
-              { label: 'Careers', url: 'http://localhost:3004' },
+              { label: 'Staff Kiosk', url: 'https://asaan-karobar-attendance.vercel.app/' },
+              { label: 'Careers', url: 'https://asaan-karobar-hiring.vercel.app/' },
             ].map((p) => (
               <a
                 key={p.label}
