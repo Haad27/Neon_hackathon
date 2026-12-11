@@ -666,6 +666,70 @@ app.get('/api/staff', async (_req, res) => {
   }
 });
 
+app.post('/api/staff', async (req, res) => {
+  try {
+    const { employeeCode, employeeId, name, role, department, email, phone, avatarUrl, avatarDataUrl } = req.body as {
+      employeeCode?: string;
+      employeeId?: string;
+      name?: string;
+      role?: string;
+      department?: string;
+      email?: string;
+      phone?: string;
+      avatarUrl?: string;
+      avatarDataUrl?: string;
+    };
+
+    if (!name || !String(name).trim()) {
+      return res.status(400).json({ error: 'name is required' });
+    }
+
+    const code = String(employeeCode || employeeId || `EMP-${Date.now().toString().slice(-4)}`)
+      .trim()
+      .toUpperCase();
+    const safeName = String(name).trim();
+    const safeRole = String(role || 'Staff').trim();
+    const safeDept = String(department || 'Operations').trim();
+    const safeEmail = String(email || `${code.toLowerCase()}@neonstore.pk`).trim();
+    const safePhone = String(phone || '+92-300-0000000').trim();
+    const safeAvatar =
+      String(avatarUrl || avatarDataUrl || '').trim() ||
+      'https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?auto=format&fit=crop&w=300&q=80';
+
+    const { rows } = await query(
+      `INSERT INTO staff (employee_code, name, role, department, email, phone, avatar_url, status)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, 'Active')
+       ON CONFLICT (employee_code) DO UPDATE SET
+         name = EXCLUDED.name,
+         role = EXCLUDED.role,
+         department = EXCLUDED.department,
+         avatar_url = COALESCE(NULLIF($8, ''), staff.avatar_url)
+       RETURNING *`,
+      [code, safeName, safeRole, safeDept, safeEmail, safePhone, safeAvatar, String(avatarUrl || avatarDataUrl || '').trim()]
+    );
+
+    res.json({ ok: true, staff: rows[0] });
+  } catch (err) {
+    res.status(500).json({ error: err instanceof Error ? err.message : 'Failed to save staff' });
+  }
+});
+
+app.delete('/api/staff/:codeOrId', async (req, res) => {
+  try {
+    const param = String(req.params.codeOrId || '').trim();
+    if (!param) return res.status(400).json({ error: 'Staff identifier required' });
+
+    if (/^\d+$/.test(param)) {
+      await query('DELETE FROM staff WHERE id = $1 OR UPPER(employee_code) = UPPER($2)', [Number(param), param]);
+    } else {
+      await query('DELETE FROM staff WHERE UPPER(employee_code) = UPPER($1)', [param]);
+    }
+    res.json({ ok: true });
+  } catch {
+    res.status(500).json({ error: 'Failed to delete staff' });
+  }
+});
+
 app.get('/api/attendance', async (req, res) => {
   try {
     const year = String(req.query.year || '').trim();
@@ -682,7 +746,17 @@ app.get('/api/attendance', async (req, res) => {
       confidence_score: number;
       status: string;
       date_str: string;
-    }>('SELECT * FROM attendance ORDER BY date_str DESC, check_in_time DESC LIMIT 500');
+      employee_code: string | null;
+      role: string | null;
+      department: string | null;
+      avatar_url: string | null;
+    }>(
+      `SELECT a.*, s.employee_code, s.role, s.department, s.avatar_url
+       FROM attendance a
+       LEFT JOIN staff s ON s.id = a.staff_id
+       ORDER BY a.date_str DESC, a.check_in_time DESC
+       LIMIT 500`
+    );
 
     const filtered = rows.filter((r) => {
       const [y, m, d] = (r.date_str || '').split('-');
@@ -701,14 +775,40 @@ app.get('/api/attendance', async (req, res) => {
 
 app.post('/api/attendance/checkin', async (req, res) => {
   try {
-    const { staffId, confidenceScore } = req.body as { staffId?: number; confidenceScore?: number };
-    let targetStaff: { id: number; name: string } | undefined;
+    const { staffId, employeeCode, staffName, confidenceScore, method, eventType } = req.body as {
+      staffId?: number | string;
+      employeeCode?: string;
+      staffName?: string;
+      confidenceScore?: number;
+      method?: string;
+      eventType?: string;
+    };
+    let targetStaff: { id: number; name: string; employee_code: string; role: string; department: string } | undefined;
 
-    if (staffId) {
-      const found = await query<{ id: number; name: string }>('SELECT id, name FROM staff WHERE id = $1', [staffId]);
+    if (staffId !== undefined && staffId !== null && /^\d+$/.test(String(staffId))) {
+      const found = await query<{ id: number; name: string; employee_code: string; role: string; department: string }>(
+        'SELECT id, name, employee_code, role, department FROM staff WHERE id = $1',
+        [Number(staffId)]
+      );
       targetStaff = found.rows[0];
-    } else {
-      const randomStaff = await query<{ id: number; name: string }>('SELECT id, name FROM staff ORDER BY RANDOM() LIMIT 1');
+    } else if (employeeCode && String(employeeCode).trim()) {
+      const found = await query<{ id: number; name: string; employee_code: string; role: string; department: string }>(
+        'SELECT id, name, employee_code, role, department FROM staff WHERE UPPER(employee_code) = UPPER($1) LIMIT 1',
+        [String(employeeCode).trim()]
+      );
+      targetStaff = found.rows[0];
+    } else if (staffName && String(staffName).trim()) {
+      const found = await query<{ id: number; name: string; employee_code: string; role: string; department: string }>(
+        'SELECT id, name, employee_code, role, department FROM staff WHERE LOWER(name) = LOWER($1) LIMIT 1',
+        [String(staffName).trim()]
+      );
+      targetStaff = found.rows[0];
+    }
+
+    if (!targetStaff) {
+      const randomStaff = await query<{ id: number; name: string; employee_code: string; role: string; department: string }>(
+        'SELECT id, name, employee_code, role, department FROM staff ORDER BY RANDOM() LIMIT 1'
+      );
       targetStaff = randomStaff.rows[0];
     }
 
@@ -716,10 +816,12 @@ app.post('/api/attendance/checkin', async (req, res) => {
 
     const today = new Date().toISOString().slice(0, 10);
     const score = confidenceScore || Number((97.2 + Math.random() * 2.5).toFixed(2));
+    const checkMethod = method || 'Face Recognition';
+    const checkStatus = eventType === 'CHECK_OUT' ? 'Checked Out' : 'Present';
     const inserted = await query(
       `INSERT INTO attendance (staff_id, staff_name, method, confidence_score, status, date_str)
-       VALUES ($1,$2,'Face Recognition',$3,'Present',$4) RETURNING *`,
-      [targetStaff.id, targetStaff.name, score, today]
+       VALUES ($1,$2,$3,$4,$5,$6) RETURNING *`,
+      [targetStaff.id, targetStaff.name, checkMethod, score, checkStatus, today]
     );
     res.json({ ok: true, record: inserted.rows[0], staff: targetStaff });
   } catch {
