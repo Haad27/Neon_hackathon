@@ -183,27 +183,27 @@ const MONTHLY_SALES = [
 function badgeClass(status: string, isDark: boolean) {
   const s = status.toLowerCase();
   if (s.includes('deliver') || s.includes('present') || s.includes('publish') || s.includes('sent') || s.includes('onboard')) {
-    return isDark ? 'bg-emerald-500/10 text-emerald-400' : 'bg-emerald-50 text-emerald-700';
+    return isDark ? 'bg-white text-black font-semibold' : 'bg-[#0d0d0f] text-white';
   }
   if (s.includes('transit') || s.includes('out for') || s.includes('pick')) {
-    return isDark ? 'bg-[#465fff]/15 text-[#7592ff]' : 'bg-[#465fff]/10 text-[#465fff]';
+    return isDark ? 'bg-zinc-800 text-zinc-100 border border-zinc-700' : 'bg-zinc-200/80 text-zinc-900';
   }
   if (s.includes('leave') || s.includes('pending') || s.includes('book')) {
-    return isDark ? 'bg-amber-500/10 text-amber-400' : 'bg-amber-50 text-amber-700';
+    return isDark ? 'bg-zinc-800/80 text-zinc-300 border border-zinc-700/80' : 'bg-zinc-100 text-zinc-700 border border-zinc-300';
   }
   if (s.includes('reject')) {
-    return isDark ? 'bg-rose-500/10 text-rose-400' : 'bg-rose-50 text-rose-700';
+    return isDark ? 'bg-rose-500/15 text-rose-300' : 'bg-rose-50 text-rose-700 border border-rose-200';
   }
-  return isDark ? 'bg-slate-500/15 text-slate-300' : 'bg-slate-100 text-slate-600';
+  return isDark ? 'bg-zinc-800/70 text-zinc-300' : 'bg-zinc-100 text-zinc-600';
 }
 
 export default function App() {
   const [theme, setTheme] = useState<'light' | 'dark'>(() => {
     try {
-      const saved = window.localStorage.getItem('neon-admin-theme');
-      return saved === 'light' || saved === 'dark' ? saved : 'dark';
+      const saved = window.localStorage.getItem('neon-admin-theme-v2');
+      return saved === 'light' || saved === 'dark' ? saved : 'light';
     } catch {
-      return 'dark';
+      return 'light';
     }
   });
   const isDark = theme === 'dark';
@@ -212,7 +212,7 @@ export default function App() {
     document.documentElement.classList.toggle('dark', isDark);
     document.documentElement.setAttribute('data-theme', theme);
     try {
-      window.localStorage.setItem('neon-admin-theme', theme);
+      window.localStorage.setItem('neon-admin-theme-v2', theme);
     } catch {
       // Ignore storage write errors
     }
@@ -220,124 +220,140 @@ export default function App() {
 
   const t = isDark
     ? {
-        shell: 'bg-[#101828] text-slate-100',
-        sidebar: 'border-[#1d2939] bg-[#171f2f]',
-        header: 'border-[#1d2939] bg-[#171f2f]',
-        card: 'border-[#243044] bg-[#171f2f]',
-        recessed: 'border-[#243044] bg-[#101828]',
-        recessedSubtle: 'border-[#243044] bg-[#101828]/60',
-        toggleTrack: 'border-[#243044] bg-[#101828]',
-        iconBox: 'bg-[#1e293b] text-slate-200',
+        shell: 'mono-canvas-dark text-zinc-100',
+        sidebar: 'border-white/[0.08] bg-[#121215]/90 backdrop-blur-2xl shadow-[0_12px_40px_rgba(0,0,0,0.45)]',
+        header: 'border-white/[0.07] bg-transparent',
+        card: 'border-white/[0.09] bg-[#141417]/85 backdrop-blur-xl shadow-[0_8px_32px_rgba(0,0,0,0.35)]',
+        glassCard: 'border-white/[0.1] bg-white/[0.05] backdrop-blur-2xl shadow-[0_8px_32px_rgba(0,0,0,0.3)]',
+        heroCard: 'border-white/[0.14] bg-white text-[#0d0d0f] shadow-[0_12px_36px_rgba(0,0,0,0.45)]',
+        heroMuted: 'text-zinc-500',
+        heroIconBox: 'bg-zinc-900 text-white',
+        heroPill: 'bg-zinc-900 text-white',
+        recessed: 'border-white/[0.08] bg-[#0b0b0d]',
+        recessedSubtle: 'border-white/[0.08] bg-white/[0.03]',
+        toggleTrack: 'border-white/[0.1] bg-[#141417]/90',
+        iconBox: 'bg-white/[0.08] text-zinc-100',
         heading: 'text-white',
-        body: 'text-slate-300',
-        bodyStrong: 'text-slate-200',
-        muted: 'text-slate-400',
-        subtle: 'text-slate-500',
-        border: 'border-[#243044]',
-        borderNav: 'border-[#1d2939]',
-        divide: 'divide-[#243044]',
-        divideSoft: 'divide-[#243044]/70',
-        navActive: 'bg-[#465fff]/15 text-[#7592ff]',
-        navInactive: 'text-slate-300 hover:bg-white/[0.04] hover:text-white',
-        navIconActive: 'text-[#7592ff]',
-        navIconInactive: 'text-slate-400',
-        navBadge: 'bg-[#465fff]/20 text-[#7592ff]',
-        portalLink: 'border-[#243044] bg-[#101828]/60 text-slate-400 hover:border-slate-600 hover:text-white',
-        input: 'border-[#243044] bg-[#101828] text-slate-200 placeholder-slate-500',
-        inputCard: 'border-[#243044] bg-[#171f2f] text-slate-200',
-        iconBtn: 'border-[#243044] bg-[#101828] text-slate-400 hover:text-white',
-        syncBtn: 'border-[#243044] bg-[#101828] text-slate-300 hover:border-[#465fff] hover:text-white',
-        accent: 'text-[#7592ff]',
-        accentBadge: 'bg-[#465fff]/15 text-[#7592ff]',
-        ceoBadge: 'bg-[#465fff]/20 text-[#7592ff]',
-        emerald: 'text-emerald-400',
-        emeraldPill: 'bg-emerald-500/10 text-emerald-400',
-        amber: 'text-amber-400',
-        amberPill: 'bg-amber-500/10 text-amber-400',
-        rosePill: 'bg-rose-500/10 text-rose-400',
-        roseBtn: 'border-[#243044] text-rose-400 hover:bg-rose-500/10',
-        starFill: 'fill-amber-400',
-        skeleton: 'bg-[#171f2f]',
-        tabInactive: 'text-slate-400 hover:text-white',
-        outlineBtn: 'border-[#243044] text-slate-200 hover:bg-white/[0.04]',
-        outlineBtnSubtle: 'border-[#243044] text-slate-300 hover:bg-white/[0.05] hover:text-white',
-        outlineBtnLight: 'border-[#243044] bg-[#101828] text-white hover:border-slate-500',
-        outlineBtnCard: 'border-[#243044] bg-[#171f2f] text-white hover:border-slate-500',
-        stickyHead: 'bg-[#171f2f] border-[#243044] text-slate-400',
-        cvBtn: 'border-[#243044] bg-[#101828] text-[#7592ff] hover:border-[#465fff]',
-        cvBtnSecondary: 'border-[#243044] text-slate-300 hover:text-white',
-        coursePassed: 'border-emerald-500/25 bg-emerald-500/10 text-emerald-300',
-        coursePending: 'border-[#243044] bg-[#101828] text-slate-400',
-        toast: 'border-[#243044] bg-[#171f2f] text-emerald-400 shadow-xl',
+        body: 'text-zinc-300',
+        bodyStrong: 'text-zinc-100',
+        muted: 'text-zinc-400',
+        subtle: 'text-zinc-500',
+        border: 'border-white/[0.08]',
+        borderNav: 'border-white/[0.08]',
+        divide: 'divide-white/[0.08]',
+        divideSoft: 'divide-white/[0.06]',
+        navActive: 'bg-white text-[#0d0d0f] shadow-sm font-semibold',
+        navInactive: 'text-zinc-400 hover:bg-white/[0.06] hover:text-white',
+        navIconActive: 'text-[#0d0d0f]',
+        navIconInactive: 'text-zinc-500',
+        navBadge: 'bg-zinc-800 text-zinc-100',
+        portalLink: 'border-white/[0.08] bg-white/[0.04] text-zinc-400 hover:border-white/25 hover:text-white',
+        input: 'border-white/[0.1] bg-[#141417]/90 text-zinc-100 placeholder-zinc-500 focus:border-white/40',
+        inputCard: 'border-white/[0.1] bg-[#141417] text-zinc-100 focus:border-white/40',
+        iconBtn: 'border-white/[0.1] bg-[#141417]/90 text-zinc-300 hover:border-white/25 hover:text-white',
+        syncBtn: 'border-white bg-white text-[#0d0d0f] hover:bg-zinc-200 font-semibold shadow-sm',
+        primaryBtn: 'bg-white text-[#0d0d0f] hover:bg-zinc-200 font-semibold',
+        tabActive: 'bg-white text-[#0d0d0f] font-semibold shadow-sm',
+        accent: 'text-white',
+        accentBadge: 'bg-white/[0.1] text-white border border-white/[0.12]',
+        ceoBadge: 'bg-white/[0.12] text-white',
+        emerald: 'text-zinc-200',
+        emeraldPill: 'bg-white/[0.1] text-white',
+        amber: 'text-zinc-300',
+        amberPill: 'bg-zinc-800 text-zinc-300',
+        rosePill: 'bg-rose-500/15 text-rose-300',
+        roseBtn: 'border-white/[0.1] text-rose-400 hover:bg-rose-500/10',
+        starFill: 'fill-white text-white',
+        skeleton: 'bg-white/[0.06]',
+        tabInactive: 'text-zinc-400 hover:text-white',
+        outlineBtn: 'border-white/[0.14] text-zinc-200 hover:bg-white/[0.06]',
+        outlineBtnSubtle: 'border-white/[0.12] text-zinc-300 hover:bg-white/[0.06] hover:text-white',
+        outlineBtnLight: 'border-white/[0.14] bg-[#141417] text-white hover:border-white/35',
+        outlineBtnCard: 'border-white/[0.14] bg-[#141417] text-white hover:border-white/35',
+        stickyHead: 'bg-[#141417] border-white/[0.08] text-zinc-400',
+        cvBtn: 'border-white/[0.14] bg-white/[0.05] text-white hover:border-white/40',
+        cvBtnSecondary: 'border-white/[0.12] text-zinc-300 hover:text-white',
+        coursePassed: 'border-white/25 bg-white/10 text-white',
+        coursePending: 'border-white/[0.08] bg-white/[0.03] text-zinc-400',
+        toast: 'border-white/[0.14] bg-[#141417] text-white shadow-2xl',
       }
     : {
-        shell: 'bg-[#f8fafc] text-slate-900',
-        sidebar: 'border-slate-200 bg-white',
-        header: 'border-slate-200 bg-white',
-        card: 'border-slate-200 bg-white shadow-sm',
-        recessed: 'border-slate-200 bg-slate-50',
-        recessedSubtle: 'border-slate-200 bg-slate-50',
-        toggleTrack: 'border-slate-200 bg-slate-100',
-        iconBox: 'bg-slate-100 text-slate-700',
-        heading: 'text-slate-900',
-        body: 'text-slate-600',
-        bodyStrong: 'text-slate-800',
-        muted: 'text-slate-500',
-        subtle: 'text-slate-400',
-        border: 'border-slate-200',
-        borderNav: 'border-slate-200',
-        divide: 'divide-slate-200',
-        divideSoft: 'divide-slate-200',
-        navActive: 'bg-[#465fff]/10 text-[#465fff]',
-        navInactive: 'text-slate-600 hover:bg-slate-100 hover:text-slate-900',
-        navIconActive: 'text-[#465fff]',
-        navIconInactive: 'text-slate-500',
-        navBadge: 'bg-[#465fff]/10 text-[#465fff]',
-        portalLink: 'border-slate-200 bg-slate-50 text-slate-600 hover:border-slate-300 hover:text-slate-900',
-        input: 'border-slate-200 bg-slate-50 text-slate-900 placeholder-slate-400',
-        inputCard: 'border-slate-200 bg-white text-slate-800',
-        iconBtn: 'border-slate-200 bg-slate-50 text-slate-500 hover:text-slate-900',
-        syncBtn: 'border-slate-200 bg-slate-50 text-slate-700 hover:border-[#465fff] hover:text-slate-900',
-        accent: 'text-[#465fff]',
-        accentBadge: 'bg-[#465fff]/10 text-[#465fff]',
-        ceoBadge: 'bg-[#465fff]/15 text-[#465fff]',
-        emerald: 'text-emerald-600',
-        emeraldPill: 'bg-emerald-50 text-emerald-700',
-        amber: 'text-amber-600',
-        amberPill: 'bg-amber-50 text-amber-700',
+        shell: 'mono-canvas-light text-[#0d0d0f]',
+        sidebar: 'border-white/80 bg-white/95 backdrop-blur-xl shadow-[0_8px_32px_rgba(0,0,0,0.06)]',
+        header: 'border-black/[0.05] bg-transparent',
+        card: 'border-white/80 bg-white/90 backdrop-blur-xl shadow-[0_8px_30px_rgba(0,0,0,0.04)]',
+        glassCard: 'border-white/75 bg-white/55 backdrop-blur-2xl shadow-[0_8px_30px_rgba(0,0,0,0.04)]',
+        heroCard: 'border-black bg-[#0d0d0f] text-white shadow-[0_14px_36px_rgba(0,0,0,0.18)]',
+        heroMuted: 'text-zinc-400',
+        heroIconBox: 'bg-white/15 text-white',
+        heroPill: 'bg-white/15 text-white',
+        recessed: 'border-black/[0.07] bg-black/[0.03]',
+        recessedSubtle: 'border-black/[0.06] bg-white/60',
+        toggleTrack: 'border-white/80 bg-white/75 backdrop-blur-md shadow-sm',
+        iconBox: 'bg-zinc-100 text-[#0d0d0f]',
+        heading: 'text-[#0d0d0f]',
+        body: 'text-zinc-600',
+        bodyStrong: 'text-zinc-900',
+        muted: 'text-zinc-500',
+        subtle: 'text-zinc-400',
+        border: 'border-black/[0.08]',
+        borderNav: 'border-black/[0.06]',
+        divide: 'divide-black/[0.07]',
+        divideSoft: 'divide-black/[0.05]',
+        navActive: 'bg-[#0d0d0f] text-white shadow-[0_4px_14px_rgba(0,0,0,0.18)] font-semibold',
+        navInactive: 'text-zinc-600 hover:bg-black/[0.04] hover:text-[#0d0d0f]',
+        navIconActive: 'text-white',
+        navIconInactive: 'text-zinc-500',
+        navBadge: 'bg-zinc-200/90 text-zinc-900',
+        portalLink: 'border-black/[0.08] bg-zinc-50/80 text-zinc-600 hover:border-black/25 hover:text-[#0d0d0f]',
+        input: 'border-white/80 bg-white/80 backdrop-blur-md text-[#0d0d0f] placeholder-zinc-400 shadow-sm focus:border-black/40',
+        inputCard: 'border-black/[0.1] bg-white text-zinc-900 focus:border-black/40',
+        iconBtn: 'border-white/80 bg-white/90 text-zinc-700 shadow-sm hover:border-black/20 hover:text-[#0d0d0f]',
+        syncBtn: 'border-[#0d0d0f] bg-[#0d0d0f] text-white hover:bg-zinc-800 font-medium shadow-sm',
+        primaryBtn: 'bg-[#0d0d0f] text-white hover:bg-zinc-800 font-medium',
+        tabActive: 'bg-[#0d0d0f] text-white font-medium shadow-sm',
+        accent: 'text-[#0d0d0f]',
+        accentBadge: 'bg-black/[0.06] text-[#0d0d0f] border border-black/[0.08]',
+        ceoBadge: 'bg-black/[0.07] text-[#0d0d0f]',
+        emerald: 'text-zinc-800 font-semibold',
+        emeraldPill: 'bg-black/[0.06] text-[#0d0d0f]',
+        amber: 'text-zinc-700',
+        amberPill: 'bg-zinc-200/80 text-zinc-800',
         rosePill: 'bg-rose-50 text-rose-700',
-        roseBtn: 'border-slate-200 text-rose-600 hover:bg-rose-50',
-        starFill: 'fill-amber-500',
-        skeleton: 'bg-slate-200',
-        tabInactive: 'text-slate-500 hover:text-slate-900',
-        outlineBtn: 'border-slate-200 text-slate-700 hover:bg-slate-100',
-        outlineBtnSubtle: 'border-slate-200 text-slate-600 hover:bg-slate-100 hover:text-slate-900',
-        outlineBtnLight: 'border-slate-200 bg-white text-slate-700 hover:border-slate-300',
-        outlineBtnCard: 'border-slate-200 bg-white text-slate-700 hover:border-slate-300',
-        stickyHead: 'bg-white border-slate-200 text-slate-500',
-        cvBtn: 'border-slate-200 bg-slate-50 text-[#465fff] hover:border-[#465fff]',
-        cvBtnSecondary: 'border-slate-200 text-slate-600 hover:text-slate-900',
-        coursePassed: 'border-emerald-200 bg-emerald-50 text-emerald-700',
-        coursePending: 'border-slate-200 bg-slate-50 text-slate-500',
-        toast: 'border-slate-200 bg-white text-emerald-600 shadow-lg',
+        roseBtn: 'border-black/[0.1] text-rose-600 hover:bg-rose-50',
+        starFill: 'fill-[#0d0d0f] text-[#0d0d0f]',
+        skeleton: 'bg-white/60',
+        tabInactive: 'text-zinc-500 hover:text-[#0d0d0f]',
+        outlineBtn: 'border-black/[0.15] text-zinc-800 hover:bg-black/[0.04]',
+        outlineBtnSubtle: 'border-black/[0.12] text-zinc-700 hover:bg-black/[0.04] hover:text-[#0d0d0f]',
+        outlineBtnLight: 'border-black/[0.15] bg-white text-zinc-900 hover:border-black/40',
+        outlineBtnCard: 'border-black/[0.15] bg-white text-zinc-900 hover:border-black/40',
+        stickyHead: 'bg-white/95 border-black/[0.08] text-zinc-500',
+        cvBtn: 'border-black/[0.15] bg-white text-[#0d0d0f] hover:border-black/50',
+        cvBtnSecondary: 'border-black/[0.12] text-zinc-600 hover:text-[#0d0d0f]',
+        coursePassed: 'border-black/20 bg-black/[0.06] text-[#0d0d0f]',
+        coursePending: 'border-black/[0.08] bg-zinc-50 text-zinc-500',
+        toast: 'border-black/10 bg-[#0d0d0f] text-white shadow-xl',
       };
 
-  const chartGridColor = isDark ? '#243044' : '#e2e8f0';
-  const chartAxisColor = isDark ? '#94a3b8' : '#64748b';
-  const chartCursorFill = isDark ? 'rgba(255,255,255,0.03)' : 'rgba(15,23,42,0.04)';
+  const chartGridColor = isDark ? 'rgba(255,255,255,0.07)' : 'rgba(0,0,0,0.07)';
+  const chartAxisColor = isDark ? '#a1a1aa' : '#52525b';
+  const chartCursorFill = isDark ? 'rgba(255,255,255,0.04)' : 'rgba(0,0,0,0.04)';
+  const chartPrimaryColor = isDark ? '#ffffff' : '#0d0d0f';
+  const chartSecondaryColor = isDark ? '#52525b' : '#a1a1aa';
   const chartTooltipStyle: React.CSSProperties = {
-    backgroundColor: isDark ? '#101828' : '#ffffff',
-    borderColor: isDark ? '#243044' : '#e2e8f0',
-    borderRadius: '10px',
+    backgroundColor: isDark ? '#141417' : '#0d0d0f',
+    borderColor: isDark ? 'rgba(255,255,255,0.12)' : '#0d0d0f',
+    borderRadius: '14px',
     fontSize: '12px',
-    color: isDark ? '#f1f5f9' : '#0f172a',
-    boxShadow: isDark ? 'none' : '0 4px 12px rgba(15, 23, 42, 0.08)',
+    color: '#ffffff',
+    boxShadow: '0 10px 28px rgba(0, 0, 0, 0.22)',
   };
   const chartTooltipItemStyle: React.CSSProperties = {
-    color: isDark ? '#e2e8f0' : '#1e293b',
+    color: '#e4e4e7',
   };
   const chartTooltipLabelStyle: React.CSSProperties = {
-    color: isDark ? '#f8fafc' : '#0f172a',
+    color: '#ffffff',
     fontWeight: 600,
   };
 
@@ -636,15 +652,15 @@ export default function App() {
 
   return (
     <div className={`flex h-screen w-screen overflow-hidden transition-colors duration-200 ${t.shell}`}>
-      {/* TailAdmin Sidebar */}
-      <aside className={`flex w-[260px] shrink-0 flex-col justify-between border-r px-4 py-5 transition-colors duration-200 ${t.sidebar}`}>
+      {/* Floating Monochrome Sidebar */}
+      <aside className={`m-3 mr-0 flex w-[252px] shrink-0 flex-col justify-between rounded-[24px] border px-4 py-5 transition-colors duration-200 ${t.sidebar}`}>
         <div className="space-y-6">
           {/* Logo */}
           <div className="flex items-center gap-3 px-2.5">
-            <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#465fff] text-sm font-bold text-white">
+            <div className={`flex h-9 w-9 items-center justify-center rounded-xl text-sm font-bold shadow-sm ${isDark ? 'bg-white text-[#0d0d0f]' : 'bg-[#0d0d0f] text-white'}`}>
               N
             </div>
-            <span className={`text-[19px] font-semibold tracking-tight ${t.heading}`}>TailNEON</span>
+            <span className={`text-[19px] font-bold tracking-tight ${t.heading}`}>TailNEON</span>
           </div>
 
           {/* MENU Section */}
@@ -659,7 +675,7 @@ export default function App() {
                   <button
                     key={item.id}
                     onClick={() => setTab(item.id)}
-                    className={`flex w-full items-center justify-between rounded-lg px-3 py-2.5 text-[14px] font-medium transition-colors ${
+                    className={`flex w-full items-center justify-between rounded-xl px-3.5 py-2.5 text-[14px] font-medium transition-all ${
                       active ? t.navActive : t.navInactive
                     }`}
                   >
@@ -710,10 +726,10 @@ export default function App() {
 
       {/* Main Column */}
       <div className="flex flex-1 flex-col min-w-0 h-screen overflow-hidden">
-        {/* TailAdmin Top Header */}
-        <header className={`flex h-[68px] shrink-0 items-center justify-between border-b px-6 transition-colors duration-200 ${t.header}`}>
+        {/* Top Header */}
+        <header className={`flex h-[72px] shrink-0 items-center justify-between px-6 transition-colors duration-200 ${t.header}`}>
           <div className="relative w-72 sm:w-96">
-            <Search className="absolute left-3.5 top-2.5 h-4 w-4 text-slate-400" />
+            <Search className="absolute left-4 top-2.5 h-4 w-4 text-zinc-400" />
             <input
               value={globalSearch}
               onChange={(e) => {
@@ -721,7 +737,7 @@ export default function App() {
                 if (e.target.value && tab === 'overview') setTab('inventory');
               }}
               placeholder="Search products, orders, staff..."
-              className={`w-full rounded-lg border py-2 pl-10 pr-4 text-sm outline-none focus:border-[#465fff] ${t.input}`}
+              className={`w-full rounded-full border py-2 pl-10 pr-4 text-sm outline-none transition ${t.input}`}
             />
           </div>
 
@@ -744,8 +760,8 @@ export default function App() {
                 title="Day Mode"
                 className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-medium transition ${
                   !isDark
-                    ? 'bg-white text-amber-600 shadow-sm'
-                    : 'text-slate-400 hover:text-slate-200'
+                    ? 'bg-[#0d0d0f] text-white shadow-sm'
+                    : 'text-zinc-400 hover:text-zinc-200'
                 }`}
               >
                 <Sun className="h-3.5 w-3.5" />
@@ -763,8 +779,8 @@ export default function App() {
                 title="Night Mode"
                 className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-medium transition ${
                   isDark
-                    ? 'bg-[#171f2f] text-[#7592ff] shadow-sm'
-                    : 'text-slate-500 hover:text-slate-900'
+                    ? 'bg-white text-[#0d0d0f] shadow-sm'
+                    : 'text-zinc-500 hover:text-[#0d0d0f]'
                 }`}
               >
                 <Moon className="h-3.5 w-3.5" />
@@ -775,10 +791,10 @@ export default function App() {
             <button
               onClick={syncStoreData}
               disabled={syncingStore}
-              className={`flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-medium transition disabled:opacity-50 ${t.syncBtn}`}
+              className={`flex items-center gap-1.5 rounded-full border px-4 py-2 text-xs transition disabled:opacity-50 ${t.syncBtn}`}
               title="Pull latest products, orders & TCS shipments from asaan-karobar"
             >
-              <RefreshCw className={`h-3.5 w-3.5 ${syncingStore ? `animate-spin ${t.accent}` : ''}`} />
+              <RefreshCw className={`h-3.5 w-3.5 ${syncingStore ? 'animate-spin' : ''}`} />
               <span>{syncingStore ? 'Syncing...' : 'Sync Store'}</span>
             </button>
 
@@ -800,7 +816,7 @@ export default function App() {
             >
               <Bell className="h-4 w-4" />
               {totalPending > 0 && (
-                <span className="absolute right-1.5 top-1.5 h-2 w-2 rounded-full bg-amber-400" />
+                <span className={`absolute right-1.5 top-1.5 h-2 w-2 rounded-full ${isDark ? 'bg-white' : 'bg-[#0d0d0f]'}`} />
               )}
             </button>
           </div>

@@ -361,9 +361,55 @@ app.get('/api/whatsapp/status', async (_req, res) => {
 
 app.get('/api/whatsapp/messages', async (_req, res) => {
   try {
-    const { rows } = await query(
+    let { rows } = await query(
       "SELECT * FROM whatsapp_messages WHERE detected_intent = 'MANAGER_ESCALATION' ORDER BY created_at DESC LIMIT 50"
     );
+
+    if (rows.length === 0) {
+      const sampleEscalations = [
+        {
+          chat_id: 'neon-group',
+          sender_name: 'Tariq Mahmood',
+          message_type: 'text',
+          raw_text: 'Assalam o Alaikum, mujhe manager se baat karni hai corporate bulk order ke liye (15 MacBooks).',
+          ai_draft_reply:
+            'Wa Alaikum Assalam Tariq! I have forwarded your corporate bulk order request to our manager, who will reach out to you shortly.',
+          status: 'pending_approval',
+        },
+        {
+          chat_id: 'neon-group',
+          sender_name: 'Ayesha Siddiqui',
+          message_type: 'text',
+          raw_text: 'Can I please speak to a human manager about a custom warranty claim on my NEON Quest 4 Pro?',
+          ai_draft_reply:
+            'Hi Ayesha, I have escalated your request to our store manager. They will review your warranty claim and respond shortly.',
+          status: 'pending_approval',
+        },
+        {
+          chat_id: 'neon-group',
+          sender_name: 'Usman Farooq',
+          message_type: 'text',
+          raw_text: 'Please connect me with the admin/owner, I want to discuss a retail partnership in Islamabad.',
+          ai_draft_reply:
+            'Hi Usman! Your retail partnership inquiry has been forwarded to our manager, who will get back to you shortly.',
+          status: 'pending_approval',
+        },
+      ];
+
+      for (const m of sampleEscalations) {
+        await query(
+          `INSERT INTO whatsapp_messages (chat_id, sender_name, direction, message_type, raw_text, transcript, detected_intent, ai_draft_reply, status)
+           VALUES ($1,$2,'inbound',$3,$4,NULL,'MANAGER_ESCALATION',$5,$6)`,
+          [m.chat_id, m.sender_name, m.message_type, m.raw_text, m.ai_draft_reply, m.status]
+        );
+      }
+
+      const seeded = await query(
+        "SELECT * FROM whatsapp_messages WHERE detected_intent = 'MANAGER_ESCALATION' ORDER BY created_at DESC LIMIT 50"
+      );
+      rows = seeded.rows;
+    }
+
     res.json({ messages: rows, greenApi: getGreenApiStatus() });
   } catch {
     res.status(500).json({ error: 'Failed to load WhatsApp messages' });
