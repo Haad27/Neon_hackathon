@@ -41,8 +41,6 @@ import {
   Tooltip,
   AreaChart,
   Area,
-  BarChart,
-  Bar,
   CartesianGrid,
 } from 'recharts';
 
