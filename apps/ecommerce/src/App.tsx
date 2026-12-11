@@ -15,7 +15,7 @@ import {
   Globe,
 } from 'lucide-react';
 
-const API = 'http://localhost:4000/api';
+const API = (import.meta as { env?: { VITE_API_URL?: string } }).env?.VITE_API_URL || '/api';
 
 interface Product {
   id: number;
