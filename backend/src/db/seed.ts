@@ -17,6 +17,30 @@ export async function seedDatabaseIfEmpty(): Promise<void> {
   const waMessages = [
     {
       chat_id: 'neon-group',
+      sender_name: 'Tariq Mahmood',
+      direction: 'inbound',
+      message_type: 'text',
+      raw_text: 'Assalam o Alaikum, mujhe manager se baat karni hai corporate bulk order ke liye (15 MacBooks).',
+      transcript: null,
+      detected_intent: 'MANAGER_ESCALATION',
+      ai_draft_reply:
+        'Wa Alaikum Assalam Tariq! I have forwarded your corporate bulk order request to our manager, who will reach out to you shortly.',
+      status: 'pending_approval',
+    },
+    {
+      chat_id: 'neon-group',
+      sender_name: 'Ayesha Siddiqui',
+      direction: 'inbound',
+      message_type: 'text',
+      raw_text: 'Can I please speak to a human manager about a custom warranty claim on my NEON Quest 4 Pro?',
+      transcript: null,
+      detected_intent: 'MANAGER_ESCALATION',
+      ai_draft_reply:
+        'Hi Ayesha, I have escalated your request to our store manager. They will review your warranty claim and respond shortly.',
+      status: 'pending_approval',
+    },
+    {
+      chat_id: 'neon-group',
       sender_name: 'Ahmed Raza',
       direction: 'inbound',
       message_type: 'audio',

@@ -803,18 +803,6 @@ export default function App() {
                 <span className="absolute right-1.5 top-1.5 h-2 w-2 rounded-full bg-amber-400" />
               )}
             </button>
-
-            <div className={`flex items-center gap-2.5 border-l pl-3 ${t.border}`}>
-              <div className={`flex h-9 w-9 items-center justify-center rounded-full text-xs font-semibold ${t.ceoBadge}`}>
-                CEO
-              </div>
-              <div className="hidden sm:block">
-                <p className={`text-xs font-medium ${t.heading}`}>Owner Account</p>
-                <p className={`text-[11px] ${t.muted}`}>
-                  WhatsApp {overview?.greenApi?.connected ? 'Connected' : 'Syncing'}
-                </p>
-              </div>
-            </div>
           </div>
         </header>
 
@@ -1712,15 +1700,8 @@ export default function App() {
                   <div className="space-y-4">
                     <div className="flex flex-wrap items-center justify-between gap-3">
                       <p className={`text-xs ${t.muted}`}>
-                        Pending AI drafts requiring approval ({messages.filter((m) => m.status !== 'sent').length})
+                        Manager escalation requests ({messages.filter((m) => m.status !== 'sent').length} pending)
                       </p>
-                      <button
-                        onClick={() => setShowSim((v) => !v)}
-                        className={`inline-flex items-center gap-1.5 rounded-lg border px-3.5 py-2 text-xs font-medium ${t.outlineBtnCard}`}
-                      >
-                        <SlidersHorizontal className="h-3.5 w-3.5" />
-                        {showSim ? 'Hide Test' : 'Test Message'}
-                      </button>
                     </div>
 
                     {showSim && (
