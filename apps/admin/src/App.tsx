@@ -29,6 +29,8 @@ import {
   Sun,
   Moon,
   Upload,
+  Menu,
+  X,
 } from 'lucide-react';
 import {
   ResponsiveContainer,
@@ -359,6 +361,7 @@ export default function App() {
   };
 
   const [tab, setTab] = useState<Tab>('overview');
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [overview, setOverview] = useState<Overview | null>(null);
   const [products, setProducts] = useState<Product[]>([]);
   const [reviews, setReviews] = useState<ReviewItem[]>([]);
@@ -654,16 +657,39 @@ export default function App() {
   );
 
   return (
-    <div className={`flex h-screen w-screen overflow-hidden transition-colors duration-200 ${t.shell}`}>
-      {/* Floating Monochrome Sidebar */}
-      <aside className={`m-3 mr-0 flex w-[252px] shrink-0 flex-col justify-between rounded-[24px] border px-4 py-5 transition-colors duration-200 ${t.sidebar}`}>
-        <div className="space-y-6">
+    <div className={`relative flex h-[100dvh] w-full overflow-hidden transition-colors duration-200 ${t.shell}`}>
+      {/* Mobile Sidebar Backdrop */}
+      {mobileMenuOpen && (
+        <div
+          className="fixed inset-0 z-40 bg-black/50 backdrop-blur-sm lg:hidden"
+          onClick={() => setMobileMenuOpen(false)}
+          aria-hidden="true"
+        />
+      )}
+
+      {/* Floating Monochrome Sidebar (Slide-over drawer on mobile/tablet, docked on laptop/desktop) */}
+      <aside
+        className={`fixed inset-y-3 left-3 z-50 flex w-[264px] max-w-[calc(100vw-24px)] shrink-0 flex-col justify-between rounded-[24px] border px-4 py-5 transition-transform duration-200 ease-out lg:static lg:m-3 lg:mr-0 lg:w-[232px] xl:w-[252px] lg:translate-x-0 ${
+          mobileMenuOpen ? 'translate-x-0' : '-translate-x-[120%]'
+        } ${t.sidebar}`}
+      >
+        <div className="space-y-6 overflow-y-auto pr-0.5">
           {/* Logo */}
-          <div className="flex items-center gap-3 px-2.5">
-            <div className={`flex h-9 w-9 items-center justify-center rounded-xl text-sm font-bold shadow-sm ${isDark ? 'bg-white text-[#0d0d0f]' : 'bg-[#0d0d0f] text-white'}`}>
-              AK
+          <div className="flex items-center justify-between gap-2 px-2.5">
+            <div className="flex items-center gap-3">
+              <div className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl text-sm font-bold shadow-sm ${isDark ? 'bg-white text-[#0d0d0f]' : 'bg-[#0d0d0f] text-white'}`}>
+                AK
+              </div>
+              <span className={`text-[19px] font-bold tracking-tight ${t.heading}`}>Asaan Karobar</span>
             </div>
-            <span className={`text-[19px] font-bold tracking-tight ${t.heading}`}>Asaan Karobar</span>
+            <button
+              type="button"
+              onClick={() => setMobileMenuOpen(false)}
+              className={`flex h-8 w-8 items-center justify-center rounded-lg lg:hidden ${t.iconBtn}`}
+              aria-label="Close navigation menu"
+            >
+              <X className="h-4 w-4" />
+            </button>
           </div>
 
           {/* MENU Section */}
@@ -677,7 +703,10 @@ export default function App() {
                 return (
                   <button
                     key={item.id}
-                    onClick={() => setTab(item.id)}
+                    onClick={() => {
+                      setTab(item.id);
+                      setMobileMenuOpen(false);
+                    }}
                     className={`flex w-full items-center justify-between rounded-xl px-3.5 py-2.5 text-[14px] font-medium transition-all ${
                       active ? t.navActive : t.navInactive
                     }`}
@@ -728,23 +757,33 @@ export default function App() {
       </aside>
 
       {/* Main Column */}
-      <div className="flex flex-1 flex-col min-w-0 h-screen overflow-hidden">
+      <div className="flex flex-1 flex-col min-w-0 h-[100dvh] overflow-hidden">
         {/* Top Header */}
-        <header className={`flex h-[72px] shrink-0 items-center justify-between px-6 transition-colors duration-200 ${t.header}`}>
-          <div className="relative w-72 sm:w-96">
-            <Search className="absolute left-4 top-2.5 h-4 w-4 text-zinc-400" />
-            <input
-              value={globalSearch}
-              onChange={(e) => {
-                setGlobalSearch(e.target.value);
-                if (e.target.value && tab === 'overview') setTab('inventory');
-              }}
-              placeholder="Search products, orders, staff..."
-              className={`w-full rounded-full border py-2 pl-10 pr-4 text-sm outline-none transition ${t.input}`}
-            />
+        <header className={`flex h-16 sm:h-[72px] shrink-0 items-center justify-between gap-2 sm:gap-3 px-3 sm:px-5 lg:px-6 transition-colors duration-200 ${t.header}`}>
+          <div className="flex flex-1 items-center gap-2 sm:gap-3 min-w-0">
+            <button
+              type="button"
+              onClick={() => setMobileMenuOpen(true)}
+              className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full border transition lg:hidden ${t.iconBtn}`}
+              aria-label="Open navigation menu"
+            >
+              <Menu className="h-4 w-4" />
+            </button>
+            <div className="relative flex-1 max-w-xs sm:max-w-sm lg:w-80 xl:w-96 min-w-0">
+              <Search className="absolute left-3.5 sm:left-4 top-2.5 h-4 w-4 text-zinc-400" />
+              <input
+                value={globalSearch}
+                onChange={(e) => {
+                  setGlobalSearch(e.target.value);
+                  if (e.target.value && tab === 'overview') setTab('inventory');
+                }}
+                placeholder="Search products, orders, staff..."
+                className={`w-full rounded-full border py-2 pl-9 sm:pl-10 pr-3 sm:pr-4 text-xs sm:text-sm outline-none transition ${t.input}`}
+              />
+            </div>
           </div>
 
-          <div className="flex items-center gap-3">
+          <div className="flex shrink-0 items-center gap-1.5 sm:gap-3">
             {/* Day / Night Theme Toggle */}
             <div
               role="group"
@@ -794,11 +833,11 @@ export default function App() {
             <button
               onClick={syncStoreData}
               disabled={syncingStore}
-              className={`flex items-center gap-1.5 rounded-full border px-4 py-2 text-xs transition disabled:opacity-50 ${t.syncBtn}`}
+              className={`flex items-center justify-center gap-1.5 rounded-full border h-9 w-9 md:h-auto md:w-auto md:px-4 md:py-2 text-xs transition disabled:opacity-50 ${t.syncBtn}`}
               title="Pull latest products, orders & TCS shipments from asaan-karobar"
             >
               <RefreshCw className={`h-3.5 w-3.5 ${syncingStore ? 'animate-spin' : ''}`} />
-              <span>{syncingStore ? 'Syncing...' : 'Sync Store'}</span>
+              <span className="hidden md:inline">{syncingStore ? 'Syncing...' : 'Sync Store'}</span>
             </button>
 
             <button
@@ -826,8 +865,8 @@ export default function App() {
         </header>
 
         {/* Workspace */}
-        <main className="flex-1 overflow-y-auto p-6">
-          <div className="mx-auto max-w-[1320px] space-y-6">
+        <main className="flex-1 overflow-y-auto p-3 sm:p-5 lg:p-6">
+          <div className="mx-auto max-w-[1320px] space-y-4 sm:space-y-6">
             {loading ? (
               <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
                 {[1, 2, 3, 4].map((i) => (
@@ -840,9 +879,9 @@ export default function App() {
                 {tab === 'overview' && (
                   <div className="space-y-6">
                     {/* Top Row: Left (Pure Black Overall Info) | Middle (Transparent Glass Dual Area Graph) | Right (Pure White Month Progress) */}
-                    <div className="grid gap-5 xl:grid-cols-12">
+                    <div className="grid gap-4 sm:gap-5 md:grid-cols-2 xl:grid-cols-12">
                       {/* Left: Pure Black Hero Card ("Overall Information") */}
-                      <div className={`xl:col-span-4 flex flex-col justify-between rounded-[24px] border p-5 ${t.heroCard}`}>
+                      <div className={`md:col-span-1 xl:col-span-4 flex flex-col justify-between rounded-[24px] border p-4 sm:p-5 ${t.heroCard}`}>
                         <div>
                           <div className="flex items-center justify-between">
                             <h3 className="text-sm font-medium tracking-tight opacity-90">Overall information</h3>
@@ -906,7 +945,7 @@ export default function App() {
                       </div>
 
                       {/* Middle: Transparent Frosted-Glass Overlapping Area Graph ("Monthly Process") */}
-                      <div className={`xl:col-span-5 flex flex-col justify-between rounded-[24px] border p-5 ${t.glassCard}`}>
+                      <div className={`md:col-span-2 md:order-3 xl:order-2 xl:col-span-5 flex flex-col justify-between rounded-[24px] border p-4 sm:p-5 ${t.glassCard}`}>
                         <div className="mb-3 flex items-start justify-between">
                           <div>
                             <h3 className={`text-base font-semibold ${t.heading}`}>Monthly process</h3>
@@ -978,7 +1017,7 @@ export default function App() {
                       </div>
 
                       {/* Right: Pure White Card ("Month Progress" with Concentric Rings) */}
-                      <div className={`xl:col-span-3 flex flex-col justify-between rounded-[24px] border p-5 ${t.card}`}>
+                      <div className={`md:col-span-1 md:order-2 xl:order-3 xl:col-span-3 flex flex-col justify-between rounded-[24px] border p-4 sm:p-5 ${t.card}`}>
                         <div>
                           <div className="flex items-center justify-between">
                             <h3 className={`text-base font-semibold ${t.heading}`}>Month Progress</h3>
@@ -1079,9 +1118,9 @@ export default function App() {
                     </div>
 
                     {/* Middle Row: City Revenue Area Chart + Pending Approvals */}
-                    <div className="grid gap-6 xl:grid-cols-12">
-                      <div className={`xl:col-span-7 rounded-[24px] border p-6 ${t.glassCard}`}>
-                        <div className="mb-4 flex items-center justify-between">
+                    <div className="grid gap-4 sm:gap-6 lg:grid-cols-12">
+                      <div className={`lg:col-span-7 rounded-[24px] border p-4 sm:p-6 ${t.glassCard}`}>
+                        <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
                           <div>
                             <h3 className={`text-base font-semibold ${t.heading}`}>Revenue by City (PKR k)</h3>
                             <p className={`text-xs ${t.muted}`}>Top delivery markets</p>
@@ -1121,7 +1160,7 @@ export default function App() {
                         </div>
                       </div>
 
-                      <div className={`xl:col-span-5 rounded-[24px] border p-6 ${t.card}`}>
+                      <div className={`lg:col-span-5 rounded-[24px] border p-4 sm:p-6 ${t.card}`}>
                         <div className="mb-4 flex items-center justify-between">
                           <h3 className={`text-base font-semibold ${t.heading}`}>Owner Approvals</h3>
                           <span className={`text-xs font-medium ${t.accent}`}>{totalPending} pending</span>
@@ -1173,10 +1212,10 @@ export default function App() {
                     </div>
 
                     {/* Recent Orders Table */}
-                    <div className={`rounded-[24px] border p-6 ${t.card}`}>
+                    <div className={`rounded-[24px] border p-4 sm:p-6 ${t.card}`}>
                       <h3 className={`mb-4 text-base font-semibold ${t.heading}`}>Recent Orders</h3>
                       <div className="overflow-x-auto">
-                        <table className="w-full text-left text-sm">
+                        <table className="w-full min-w-[640px] text-left text-sm">
                           <thead className={`border-b text-xs font-medium ${t.border} ${t.muted}`}>
                             <tr>
                               <th className="pb-3 pr-4">Order</th>
@@ -1252,8 +1291,8 @@ export default function App() {
                     </div>
 
                     {invView === 'stock' ? (
-                      <div className={`rounded-2xl border p-6 overflow-x-auto ${t.card}`}>
-                        <table className="w-full text-left text-sm">
+                      <div className={`rounded-2xl border p-4 sm:p-6 overflow-x-auto ${t.card}`}>
+                        <table className="w-full min-w-[680px] text-left text-sm">
                           <thead className={`border-b text-xs font-medium ${t.border} ${t.muted}`}>
                             <tr>
                               <th className="pb-3 pr-4">Product</th>
@@ -1353,7 +1392,7 @@ export default function App() {
                       </div>
                       <button
                         onClick={generateCampaign}
-                        className={`inline-flex items-center gap-2 rounded-full px-4 py-2 text-xs transition ${t.primaryBtn}`}
+                        className={`inline-flex w-full sm:w-auto items-center justify-center gap-2 rounded-full px-4 py-2 text-xs transition ${t.primaryBtn}`}
                       >
                         <Sparkles className="h-3.5 w-3.5" /> Generate New Post
                       </button>
@@ -1503,9 +1542,9 @@ export default function App() {
                       </div>
                     </div>
 
-                    <div className={`rounded-2xl border p-6 space-y-4 ${t.card}`}>
+                    <div className={`rounded-2xl border p-4 sm:p-6 space-y-4 ${t.card}`}>
                       <div className="flex flex-wrap items-center justify-between gap-3">
-                        <div className="flex flex-wrap items-center gap-2">
+                        <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
                           <div className={`inline-flex rounded-lg border p-1 ${t.recessed}`}>
                             {(['All', 'Present', 'On Leave'] as const).map((status) => (
                               <button
@@ -1567,14 +1606,14 @@ export default function App() {
 
                         <a
                           href={`${API}/attendance/export`}
-                          className={`inline-flex items-center gap-2 rounded-lg border px-4 py-2 text-xs font-medium ${t.outlineBtnLight}`}
+                          className={`inline-flex w-full sm:w-auto items-center justify-center gap-2 rounded-lg border px-4 py-2 text-xs font-medium ${t.outlineBtnLight}`}
                         >
                           <Download className="h-3.5 w-3.5" /> Export Excel (.xlsx)
                         </a>
                       </div>
 
-                      <div className="max-h-[460px] overflow-y-auto">
-                        <table className="w-full text-left text-sm">
+                      <div className="max-h-[460px] overflow-x-auto overflow-y-auto">
+                        <table className="w-full min-w-[560px] text-left text-sm">
                           <thead className={`sticky top-0 border-b text-xs font-medium ${t.stickyHead}`}>
                             <tr>
                               <th className="pb-3 pr-4">Staff Member</th>
@@ -1672,7 +1711,7 @@ export default function App() {
                             </div>
 
                             {c.stage === 'HIRING_REVIEW' ? (
-                              <div className={`flex gap-2 border-t pt-4 ${t.border}`}>
+                              <div className={`flex flex-wrap gap-2 border-t pt-4 ${t.border}`}>
                                 <button
                                   onClick={() => decideCandidate(c.id, 'select_training', c.name)}
                                   className={`inline-flex flex-1 items-center justify-center gap-1.5 rounded-full py-2 text-xs transition ${t.primaryBtn}`}
@@ -1717,7 +1756,7 @@ export default function App() {
                                 </p>
                               </div>
 
-                              <div className="flex gap-2">
+                              <div className="flex flex-wrap gap-2">
                                 <a
                                   href={`${API}/candidates/${c.id}/cv.pdf`}
                                   target="_blank"
@@ -1783,8 +1822,8 @@ export default function App() {
                           ))}
                         </div>
 
-                        <div className={`rounded-2xl border p-6 overflow-x-auto ${t.card}`}>
-                          <table className="w-full text-left text-sm">
+                        <div className={`rounded-2xl border p-4 sm:p-6 overflow-x-auto ${t.card}`}>
+                          <table className="w-full min-w-[600px] text-left text-sm">
                             <thead className={`border-b text-xs font-medium ${t.border} ${t.muted}`}>
                               <tr>
                                 <th className="pb-3 pr-4">Employee</th>
@@ -1903,8 +1942,8 @@ export default function App() {
                           key={m.id}
                           className={`rounded-2xl border p-4 space-y-2.5 ${t.card}`}
                         >
-                          <div className="flex items-center justify-between gap-2">
-                            <div className="flex items-center gap-2">
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <div className="flex flex-wrap items-center gap-2">
                               <span className={`text-sm font-semibold ${t.heading}`}>{m.sender_name}</span>
                               {m.message_type === 'audio' && <Mic className={`h-3.5 w-3.5 ${t.muted}`} />}
                               {m.message_type === 'document' && <FileText className={`h-3.5 w-3.5 ${t.muted}`} />}
@@ -1945,7 +1984,7 @@ export default function App() {
                               />
                               <button
                                 onClick={() => approveWhatsApp(m)}
-                                className={`inline-flex shrink-0 items-center gap-1.5 rounded-full px-4 py-2.5 text-xs transition ${t.primaryBtn}`}
+                                className={`inline-flex w-full sm:w-auto shrink-0 items-center justify-center gap-1.5 rounded-full px-4 py-2.5 text-xs transition ${t.primaryBtn}`}
                               >
                                 <Send className="h-3.5 w-3.5" /> Approve & Send
                               </button>
@@ -1965,8 +2004,8 @@ export default function App() {
       </div>
 
       {toast && (
-        <div className={`fixed bottom-5 right-5 z-50 flex items-center gap-2 rounded-xl border px-4 py-2.5 text-xs font-medium ${t.toast}`}>
-          <CheckCircle2 className="h-4 w-4" />
+        <div className={`fixed bottom-4 left-4 right-4 sm:left-auto sm:bottom-5 sm:right-5 z-50 flex items-center justify-center sm:justify-start gap-2 rounded-xl border px-4 py-2.5 text-xs font-medium ${t.toast}`}>
+          <CheckCircle2 className="h-4 w-4 shrink-0" />
           <span>{toast}</span>
         </div>
       )}
