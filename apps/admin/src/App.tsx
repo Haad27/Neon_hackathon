@@ -840,26 +840,26 @@ export default function App() {
                     <div className="grid gap-6 xl:grid-cols-12">
                       <div className="xl:col-span-7 space-y-6">
                         <div className="grid gap-5 sm:grid-cols-2">
-                          {/* KPI 1 */}
-                          <div className={`rounded-2xl border p-5 ${t.card}`}>
-                            <div className={`flex h-11 w-11 items-center justify-center rounded-xl ${t.iconBox}`}>
+                          {/* KPI 1 — Monochrome Hero Card */}
+                          <div className={`rounded-[24px] border p-5 ${t.heroCard}`}>
+                            <div className={`flex h-11 w-11 items-center justify-center rounded-xl ${t.heroIconBox}`}>
                               <TrendingUp className="h-5 w-5" />
                             </div>
                             <div className="mt-4 flex items-end justify-between">
                               <div>
-                                <p className={`text-sm ${t.muted}`}>Total Revenue</p>
-                                <h3 className={`mt-1 text-2xl font-bold tracking-tight tabular-nums ${t.heading}`}>
+                                <p className={`text-sm ${t.heroMuted}`}>Total Revenue</p>
+                                <h3 className="mt-1 text-2xl font-bold tracking-tight tabular-nums">
                                   PKR {(overview?.orders.revenue_pkr || 0).toLocaleString()}
                                 </h3>
                               </div>
-                              <span className={`inline-flex items-center gap-0.5 rounded-full px-2.5 py-0.5 text-xs font-medium ${t.emeraldPill}`}>
+                              <span className={`inline-flex items-center gap-0.5 rounded-full px-2.5 py-0.5 text-xs font-medium ${t.heroPill}`}>
                                 <ArrowUpRight className="h-3.5 w-3.5" /> +14.2%
                               </span>
                             </div>
                           </div>
 
                           {/* KPI 2 */}
-                          <div className={`rounded-2xl border p-5 ${t.card}`}>
+                          <div className={`rounded-[24px] border p-5 ${t.card}`}>
                             <div className={`flex h-11 w-11 items-center justify-center rounded-xl ${t.iconBox}`}>
                               <Package className="h-5 w-5" />
                             </div>
@@ -877,8 +877,8 @@ export default function App() {
                           </div>
                         </div>
 
-                        {/* Monthly Sales & Profit Bar Chart */}
-                        <div className={`rounded-2xl border p-6 ${t.card}`}>
+                        {/* Monthly Sales & Profit Bar Chart — Frosted Glass */}
+                        <div className={`rounded-[24px] border p-6 ${t.glassCard}`}>
                           <div className="mb-4 flex items-center justify-between">
                             <h3 className={`text-base font-semibold ${t.heading}`}>Monthly Revenue & Profit (PKR k)</h3>
                             <span className={`text-xs ${t.muted}`}>Last 6 months</span>
@@ -895,16 +895,16 @@ export default function App() {
                                   itemStyle={chartTooltipItemStyle}
                                   labelStyle={chartTooltipLabelStyle}
                                 />
-                                <Bar dataKey="revenue" name="Revenue (k)" fill="#465fff" radius={[6, 6, 0, 0]} maxBarSize={22} />
-                                <Bar dataKey="profit" name="Profit (k)" fill="#10b981" radius={[6, 6, 0, 0]} maxBarSize={22} />
+                                <Bar dataKey="revenue" name="Revenue (k)" fill={chartPrimaryColor} radius={[8, 8, 0, 0]} maxBarSize={22} />
+                                <Bar dataKey="profit" name="Profit (k)" fill={chartSecondaryColor} radius={[8, 8, 0, 0]} maxBarSize={22} />
                               </BarChart>
                             </ResponsiveContainer>
                           </div>
                         </div>
                       </div>
 
-                      {/* Right Column: TailAdmin Semi-Circle Target + Store & Staff Snapshot */}
-                      <div className={`xl:col-span-5 flex flex-col justify-between rounded-2xl border p-6 ${t.card}`}>
+                      {/* Right Column: Monochrome Semi-Circle Target + Store & Staff Snapshot */}
+                      <div className={`xl:col-span-5 flex flex-col justify-between rounded-[24px] border p-6 ${t.card}`}>
                         <div>
                           <div className="flex items-start justify-between">
                             <div>
@@ -922,14 +922,14 @@ export default function App() {
                               <path
                                 d="M 20 100 A 80 80 0 0 1 180 100"
                                 fill="none"
-                                stroke={isDark ? '#243044' : '#e2e8f0'}
+                                stroke={isDark ? 'rgba(255,255,255,0.12)' : '#e4e4e7'}
                                 strokeWidth="14"
                                 strokeLinecap="round"
                               />
                               <path
                                 d="M 20 100 A 80 80 0 0 1 180 100"
                                 fill="none"
-                                stroke="#465fff"
+                                stroke={chartPrimaryColor}
                                 strokeWidth="14"
                                 strokeLinecap="round"
                                 strokeDasharray="251.3"
@@ -975,7 +975,7 @@ export default function App() {
 
                     {/* Middle Row: City Revenue Area Chart + Pending Approvals */}
                     <div className="grid gap-6 xl:grid-cols-12">
-                      <div className={`xl:col-span-7 rounded-2xl border p-6 ${t.card}`}>
+                      <div className={`xl:col-span-7 rounded-[24px] border p-6 ${t.glassCard}`}>
                         <div className="mb-4 flex items-center justify-between">
                           <div>
                             <h3 className={`text-base font-semibold ${t.heading}`}>Revenue by City (PKR k)</h3>
@@ -990,8 +990,8 @@ export default function App() {
                             <AreaChart data={cityChartData}>
                               <defs>
                                 <linearGradient id="revGrad" x1="0" y1="0" x2="0" y2="1">
-                                  <stop offset="5%" stopColor="#465fff" stopOpacity={0.35} />
-                                  <stop offset="95%" stopColor="#465fff" stopOpacity={0} />
+                                  <stop offset="5%" stopColor={chartPrimaryColor} stopOpacity={isDark ? 0.28 : 0.22} />
+                                  <stop offset="95%" stopColor={chartPrimaryColor} stopOpacity={0} />
                                 </linearGradient>
                               </defs>
                               <CartesianGrid strokeDasharray="3 3" stroke={chartGridColor} vertical={false} />
@@ -1006,7 +1006,7 @@ export default function App() {
                                 type="monotone"
                                 dataKey="revenue"
                                 name="Revenue (k)"
-                                stroke="#465fff"
+                                stroke={chartPrimaryColor}
                                 strokeWidth={2.5}
                                 fillOpacity={1}
                                 fill="url(#revGrad)"
@@ -1016,7 +1016,7 @@ export default function App() {
                         </div>
                       </div>
 
-                      <div className={`xl:col-span-5 rounded-2xl border p-6 ${t.card}`}>
+                      <div className={`xl:col-span-5 rounded-[24px] border p-6 ${t.card}`}>
                         <div className="mb-4 flex items-center justify-between">
                           <h3 className={`text-base font-semibold ${t.heading}`}>Owner Approvals</h3>
                           <span className={`text-xs font-medium ${t.accent}`}>{totalPending} pending</span>
@@ -1068,7 +1068,7 @@ export default function App() {
                     </div>
 
                     {/* Recent Orders Table */}
-                    <div className={`rounded-2xl border p-6 ${t.card}`}>
+                    <div className={`rounded-[24px] border p-6 ${t.card}`}>
                       <h3 className={`mb-4 text-base font-semibold ${t.heading}`}>Recent Orders</h3>
                       <div className="overflow-x-auto">
                         <table className="w-full text-left text-sm">
@@ -1116,7 +1116,7 @@ export default function App() {
                         <button
                           onClick={() => setInvView('stock')}
                           className={`rounded-md px-4 py-1.5 text-xs font-medium transition ${
-                            invView === 'stock' ? 'bg-[#465fff] text-white' : t.tabInactive
+                            invView === 'stock' ? t.tabActive : t.tabInactive
                           }`}
                         >
                           Stock ({products.length})
@@ -1124,7 +1124,7 @@ export default function App() {
                         <button
                           onClick={() => setInvView('reviews')}
                           className={`rounded-md px-4 py-1.5 text-xs font-medium transition ${
-                            invView === 'reviews' ? 'bg-[#465fff] text-white' : t.tabInactive
+                            invView === 'reviews' ? t.tabActive : t.tabInactive
                           }`}
                         >
                           Reviews ({reviews.length})
@@ -1135,7 +1135,7 @@ export default function App() {
                         <select
                           value={categoryFilter}
                           onChange={(e) => setCategoryFilter(e.target.value)}
-                          className={`rounded-lg border px-3 py-2 text-xs outline-none focus:border-[#465fff] ${t.inputCard}`}
+                          className={`rounded-lg border px-3 py-2 text-xs outline-none focus:border-zinc-500 ${t.inputCard}`}
                         >
                           {categories.map((cat) => (
                             <option key={cat} value={cat}>
@@ -1248,7 +1248,7 @@ export default function App() {
                       </div>
                       <button
                         onClick={generateCampaign}
-                        className="inline-flex items-center gap-2 rounded-lg bg-[#465fff] px-4 py-2 text-xs font-medium text-white transition hover:bg-[#3a52eb]"
+                        className={`inline-flex items-center gap-2 rounded-full px-4 py-2 text-xs transition ${t.primaryBtn}`}
                       >
                         <Sparkles className="h-3.5 w-3.5" /> Generate New Post
                       </button>
@@ -1333,7 +1333,7 @@ export default function App() {
                             {c.status !== 'published' && (
                               <button
                                 onClick={() => publishCampaign(c.id)}
-                                className="rounded-lg bg-[#465fff] px-4 py-2 text-xs font-medium text-white hover:bg-[#3a52eb]"
+                                className={`rounded-full px-4 py-2 text-xs transition ${t.primaryBtn}`}
                               >
                                 Approve & Publish
                               </button>
@@ -1379,7 +1379,7 @@ export default function App() {
                                 key={status}
                                 onClick={() => setAttFilter(status)}
                                 className={`rounded-md px-3 py-1.5 text-xs font-medium ${
-                                  attFilter === status ? 'bg-[#465fff] text-white' : t.tabInactive
+                                  attFilter === status ? t.tabActive : t.tabInactive
                                 }`}
                               >
                                 {status}
@@ -1390,7 +1390,7 @@ export default function App() {
                           <select
                             value={attYear}
                             onChange={(e) => setAttYear(e.target.value)}
-                            className={`rounded-lg border px-3 py-2 text-xs outline-none focus:border-[#465fff] ${t.input}`}
+                            className={`rounded-lg border px-3 py-2 text-xs outline-none focus:border-zinc-500 ${t.input}`}
                           >
                             {attendanceYears.map((y) => (
                               <option key={y} value={y}>
@@ -1402,7 +1402,7 @@ export default function App() {
                           <select
                             value={attMonth}
                             onChange={(e) => setAttMonth(e.target.value)}
-                            className={`rounded-lg border px-3 py-2 text-xs outline-none focus:border-[#465fff] ${t.input}`}
+                            className={`rounded-lg border px-3 py-2 text-xs outline-none focus:border-zinc-500 ${t.input}`}
                           >
                             <option value="All">All Months</option>
                             <option value="12">December</option>
@@ -1414,7 +1414,7 @@ export default function App() {
                           <select
                             value={attDay}
                             onChange={(e) => setAttDay(e.target.value)}
-                            className={`rounded-lg border px-3 py-2 text-xs outline-none focus:border-[#465fff] ${t.input}`}
+                            className={`rounded-lg border px-3 py-2 text-xs outline-none focus:border-zinc-500 ${t.input}`}
                           >
                             {attendanceDays.map((d) => (
                               <option key={d} value={d}>
@@ -1473,7 +1473,7 @@ export default function App() {
                       <button
                         onClick={() => setHrStage('hiring')}
                         className={`inline-flex items-center gap-2 rounded-md px-4 py-2 text-xs font-medium ${
-                          hrStage === 'hiring' ? 'bg-[#465fff] text-white' : t.tabInactive
+                          hrStage === 'hiring' ? t.tabActive : t.tabInactive
                         }`}
                       >
                         <Briefcase className="h-3.5 w-3.5" /> 1. Hiring CVs ({hiringList.length})
@@ -1481,7 +1481,7 @@ export default function App() {
                       <button
                         onClick={() => setHrStage('training')}
                         className={`inline-flex items-center gap-2 rounded-md px-4 py-2 text-xs font-medium ${
-                          hrStage === 'training' ? 'bg-[#465fff] text-white' : t.tabInactive
+                          hrStage === 'training' ? t.tabActive : t.tabInactive
                         }`}
                       >
                         <GraduationCap className="h-3.5 w-3.5" /> 2. Training Reports ({trainingList.length})
@@ -1489,7 +1489,7 @@ export default function App() {
                       <button
                         onClick={() => setHrStage('onboarded')}
                         className={`inline-flex items-center gap-2 rounded-md px-4 py-2 text-xs font-medium ${
-                          hrStage === 'onboarded' ? 'bg-[#465fff] text-white' : t.tabInactive
+                          hrStage === 'onboarded' ? t.tabActive : t.tabInactive
                         }`}
                       >
                         <UserCheck className="h-3.5 w-3.5" /> 3. Onboarding & Team ({staffList.length + trainingList.length})
@@ -1534,7 +1534,7 @@ export default function App() {
                               <div className={`flex gap-2 border-t pt-4 ${t.border}`}>
                                 <button
                                   onClick={() => decideCandidate(c.id, 'select_training', c.name)}
-                                  className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-lg bg-[#465fff] py-2 text-xs font-medium text-white hover:bg-[#3a52eb]"
+                                  className={`inline-flex flex-1 items-center justify-center gap-1.5 rounded-full py-2 text-xs transition ${t.primaryBtn}`}
                                 >
                                   <CheckCircle2 className="h-3.5 w-3.5" /> Accept for Training
                                 </button>
@@ -1587,7 +1587,7 @@ export default function App() {
                                 </a>
                                 <button
                                   onClick={() => onboardCandidate(c.id, c.name)}
-                                  className="inline-flex items-center gap-1.5 rounded-lg bg-[#465fff] px-4 py-2 text-xs font-medium text-white hover:bg-[#3a52eb]"
+                                  className={`inline-flex items-center gap-1.5 rounded-full px-4 py-2 text-xs transition ${t.primaryBtn}`}
                                 >
                                   <UserCheck className="h-3.5 w-3.5" /> Approve Onboarding
                                 </button>
@@ -1634,7 +1634,7 @@ export default function App() {
                               key={f.id}
                               onClick={() => setRosterFilter(f.id as 'all' | 'existing' | 'new' | 'intermediate')}
                               className={`rounded-md px-3 py-1.5 text-xs font-medium ${
-                                rosterFilter === f.id ? 'bg-[#465fff] text-white' : t.tabInactive
+                                rosterFilter === f.id ? t.tabActive : t.tabInactive
                               }`}
                             >
                               {f.label}
@@ -1729,12 +1729,12 @@ export default function App() {
                           value={simSender}
                           onChange={(e) => setSimSender(e.target.value)}
                           placeholder="Sender"
-                          className={`rounded-lg border px-3 py-2 text-xs outline-none focus:border-[#465fff] ${t.input}`}
+                          className={`rounded-lg border px-3 py-2 text-xs outline-none focus:border-zinc-500 ${t.input}`}
                         />
                         <select
                           value={simType}
                           onChange={(e) => setSimType(e.target.value as 'text' | 'audio' | 'document')}
-                          className={`rounded-lg border px-3 py-2 text-xs outline-none focus:border-[#465fff] ${t.input}`}
+                          className={`rounded-lg border px-3 py-2 text-xs outline-none focus:border-zinc-500 ${t.input}`}
                         >
                           <option value="text">Text (EN/Urdu)</option>
                           <option value="audio">Voice Note</option>
@@ -1744,12 +1744,12 @@ export default function App() {
                           value={simText}
                           onChange={(e) => setSimText(e.target.value)}
                           placeholder="Message..."
-                          className={`rounded-lg border px-3 py-2 text-xs outline-none focus:border-[#465fff] md:col-span-2 ${t.input}`}
+                          className={`rounded-lg border px-3 py-2 text-xs outline-none focus:border-zinc-500 md:col-span-2 ${t.input}`}
                         />
                         <button
                           type="submit"
                           disabled={simLoading}
-                          className="rounded-lg bg-[#465fff] py-2 text-xs font-medium text-white hover:bg-[#3a52eb]"
+                          className={`rounded-full py-2 text-xs transition ${t.primaryBtn}`}
                         >
                           {simLoading ? 'Routing...' : 'Send Test'}
                         </button>
@@ -1800,11 +1800,11 @@ export default function App() {
                                 rows={2}
                                 value={draftEdits[m.id] ?? m.ai_draft_reply}
                                 onChange={(e) => setDraftEdits((prev) => ({ ...prev, [m.id]: e.target.value }))}
-                                className={`flex-1 rounded-xl border p-2.5 text-xs outline-none focus:border-[#465fff] ${t.input}`}
+                                className={`flex-1 rounded-xl border p-2.5 text-xs outline-none focus:border-zinc-500 ${t.input}`}
                               />
                               <button
                                 onClick={() => approveWhatsApp(m)}
-                                className="inline-flex shrink-0 items-center gap-1.5 rounded-lg bg-[#465fff] px-4 py-2.5 text-xs font-medium text-white hover:bg-[#3a52eb]"
+                                className={`inline-flex shrink-0 items-center gap-1.5 rounded-full px-4 py-2.5 text-xs transition ${t.primaryBtn}`}
                               >
                                 <Send className="h-3.5 w-3.5" /> Approve & Send
                               </button>
