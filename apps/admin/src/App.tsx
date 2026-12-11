@@ -42,7 +42,7 @@ import {
   CartesianGrid,
 } from 'recharts';
 
-const API = import.meta.env.VITE_API_URL || '/api';
+const API = (import.meta as unknown as { env?: { VITE_API_URL?: string } }).env?.VITE_API_URL || '/api';
 
 type Tab = 'overview' | 'inventory' | 'marketing' | 'attendance' | 'hiring' | 'whatsapp';
 
@@ -124,6 +124,7 @@ interface Campaign {
   hashtags: string;
   status: string;
   scheduled_for: string;
+  published_at?: string | null;
 }
 
 interface StaffMember {
