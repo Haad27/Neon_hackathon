@@ -42,6 +42,36 @@ let pollInFlight = false;
 let webhookSettingsApplied = false;
 
 const sentMessageIds = new Set<string>();
+const processedMessageIds = new Set<string>();
+const recentMessageFingerprints = new Map<string, number>();
+const DUPLICATE_WINDOW_MS = 8000;
+
+function markMessageProcessed(idMessage?: string): boolean {
+  if (!idMessage) return false;
+  if (processedMessageIds.has(idMessage)) return true;
+  processedMessageIds.add(idMessage);
+  if (processedMessageIds.size > 300) {
+    const oldest = processedMessageIds.values().next().value;
+    if (oldest) processedMessageIds.delete(oldest);
+  }
+  return false;
+}
+
+function isDuplicateFingerprint(key: string): boolean {
+  const now = Date.now();
+  // Prune expired entries occasionally
+  if (recentMessageFingerprints.size > 200) {
+    for (const [k, ts] of recentMessageFingerprints) {
+      if (now - ts > DUPLICATE_WINDOW_MS) recentMessageFingerprints.delete(k);
+    }
+  }
+  const prev = recentMessageFingerprints.get(key);
+  if (prev && now - prev < DUPLICATE_WINDOW_MS) {
+    return true;
+  }
+  recentMessageFingerprints.set(key, now);
+  return false;
+}
 
 interface PendingOrderSession extends PendingOrderContext {
   updatedAt: number;
@@ -507,6 +537,12 @@ async function processSingleNotification(): Promise<boolean> {
     return true;
   }
 
+  // Deduplicate by Green API idMessage so the same message is never processed twice
+  if (markMessageProcessed(msgId)) {
+    console.log(`[WhatsApp] Skipping duplicate notification for idMessage=${msgId} (${typeWebhook})`);
+    return true;
+  }
+
   const isSupportedWebhook = typeWebhook === 'incomingMessageReceived' || typeWebhook === 'outgoingMessageReceived';
   const chatId = body?.senderData?.chatId || '';
   const chatName = (body?.senderData?.chatName || '').toLowerCase();
@@ -546,6 +582,13 @@ async function processSingleNotification(): Promise<boolean> {
       body.messageData.fileMessageData?.fileName || (isAudioMsg ? 'voice-note.ogg' : 'attachment');
 
     if (!rawText.trim() && !downloadUrl) {
+      return true;
+    }
+
+    const senderKeyEarly = body.senderData?.sender || senderName || chatId;
+    const dedupeKey = `${chatId}|${senderKeyEarly}|${typeMessage}|${rawText.trim() || downloadUrl || ''}`;
+    if (isDuplicateFingerprint(dedupeKey)) {
+      console.log(`[WhatsApp] Skipping duplicate message within ${DUPLICATE_WINDOW_MS}ms from ${senderName}`);
       return true;
     }
 

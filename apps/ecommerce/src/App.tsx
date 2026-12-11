@@ -516,7 +516,7 @@ export default function App() {
                     <p className="text-xs text-slate-400">Stock has been deducted live in Neon PostgreSQL.</p>
                   </div>
                   <a
-                    href={`http://localhost:3002?track=${orderResult.order.tcs_tracking_id}`}
+                    href={`https://tcs-service-beta.vercel.app/?track=${orderResult.order.tcs_tracking_id}`}
                     className="inline-flex w-full items-center justify-center gap-2 rounded-full bg-white px-5 py-3 text-sm font-semibold text-black hover:bg-slate-200"
                   >
                     <span>Track Live on TCS Portal</span>

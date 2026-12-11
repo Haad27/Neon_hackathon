@@ -41,6 +41,8 @@ import {
   Tooltip,
   AreaChart,
   Area,
+  BarChart,
+  Bar,
   CartesianGrid,
 } from 'recharts';
 
@@ -431,11 +433,17 @@ export default function App() {
   }, []);
 
   async function approveWhatsApp(msg: WaMessage) {
-    const replyText = draftEdits[msg.id] ?? msg.ai_draft_reply;
+    const replyText = (draftEdits[msg.id] ?? '').trim();
+    if (!replyText) return;
     await fetch(`${API}/whatsapp/messages/${msg.id}/approve`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ replyText }),
+    });
+    setDraftEdits((prev) => {
+      const next = { ...prev };
+      delete next[msg.id];
+      return next;
     });
     notify(`Reply sent to ${msg.sender_name}`);
     await refreshAll();
@@ -636,13 +644,13 @@ export default function App() {
       id: 'hiring',
       label: 'Hiring & Training',
       icon: <Briefcase className="h-[18px] w-[18px]" />,
-      badge: (overview?.candidates.pending_hiring || 0) + (overview?.candidates.ready_onboard || 0),
+      badge: hiringList.length + trainingList.length,
     },
     {
       id: 'whatsapp',
       label: 'WhatsApp Inbox',
       icon: <MessageSquare className="h-[18px] w-[18px]" />,
-      badge: overview?.whatsapp.pending_wa,
+      badge: messages.filter((m) => m.status !== 'sent').length,
     },
   ];
 
@@ -736,8 +744,8 @@ export default function App() {
           </p>
           <div className="grid grid-cols-2 gap-1.5 text-xs">
             {[
-              { label: 'Storefront', url: 'http://localhost:5173' },
-              { label: 'TCS Courier', url: 'http://localhost:5174' },
+              { label: 'Storefront', url: 'https://neon-ecommerce-phi.vercel.app/' },
+              { label: 'TCS Courier', url: 'https://tcs-service-beta.vercel.app/' },
               { label: 'Staff Kiosk', url: 'http://localhost:3003' },
               { label: 'Careers', url: 'http://localhost:3004' },
             ].map((p) => (
@@ -785,50 +793,19 @@ export default function App() {
 
           <div className="flex shrink-0 items-center gap-1.5 sm:gap-3">
             {/* Day / Night Theme Toggle */}
-            <div
-              role="group"
-              aria-label="Theme mode"
-              className={`inline-flex items-center rounded-full border p-1 ${t.toggleTrack}`}
+            <button
+              type="button"
+              onClick={() => {
+                const next = isDark ? 'light' : 'dark';
+                setTheme(next);
+                notify(next === 'dark' ? 'Switched to Night Mode' : 'Switched to Day Mode');
+              }}
+              aria-label={isDark ? 'Switch to Day Mode' : 'Switch to Night Mode'}
+              title={isDark ? 'Switch to Day Mode' : 'Switch to Night Mode'}
+              className={`flex h-9 w-9 items-center justify-center rounded-full border transition ${t.iconBtn}`}
             >
-              <button
-                type="button"
-                onClick={() => {
-                  if (isDark) {
-                    setTheme('light');
-                    notify('Switched to Day Mode');
-                  }
-                }}
-                aria-pressed={!isDark}
-                title="Day Mode"
-                className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-medium transition ${
-                  !isDark
-                    ? 'bg-[#0d0d0f] text-white shadow-sm'
-                    : 'text-zinc-400 hover:text-zinc-200'
-                }`}
-              >
-                <Sun className="h-3.5 w-3.5" />
-                <span className="hidden sm:inline">Day</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  if (!isDark) {
-                    setTheme('dark');
-                    notify('Switched to Night Mode');
-                  }
-                }}
-                aria-pressed={isDark}
-                title="Night Mode"
-                className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-medium transition ${
-                  isDark
-                    ? 'bg-white text-[#0d0d0f] shadow-sm'
-                    : 'text-zinc-500 hover:text-[#0d0d0f]'
-                }`}
-              >
-                <Moon className="h-3.5 w-3.5" />
-                <span className="hidden sm:inline">Night</span>
-              </button>
-            </div>
+              {isDark ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
+            </button>
 
             <button
               onClick={syncStoreData}
@@ -838,17 +815,6 @@ export default function App() {
             >
               <RefreshCw className={`h-3.5 w-3.5 ${syncingStore ? 'animate-spin' : ''}`} />
               <span className="hidden md:inline">{syncingStore ? 'Syncing...' : 'Sync Store'}</span>
-            </button>
-
-            <button
-              onClick={() => {
-                refreshAll();
-                notify('Synced with Neon PostgreSQL');
-              }}
-              className={`flex h-9 w-9 items-center justify-center rounded-full border transition ${t.iconBtn}`}
-              title="Refresh data"
-            >
-              <RefreshCw className="h-4 w-4" />
             </button>
 
             <button
@@ -1131,31 +1097,30 @@ export default function App() {
                         </div>
                         <div className="h-52 w-full">
                           <ResponsiveContainer width="100%" height="100%">
-                            <AreaChart data={cityChartData}>
+                            <BarChart data={cityChartData} margin={{ top: 8, right: 8, left: -12, bottom: 0 }}>
                               <defs>
                                 <linearGradient id="revGrad" x1="0" y1="0" x2="0" y2="1">
-                                  <stop offset="5%" stopColor={chartPrimaryColor} stopOpacity={isDark ? 0.28 : 0.22} />
-                                  <stop offset="95%" stopColor={chartPrimaryColor} stopOpacity={0} />
+                                  <stop offset="0%" stopColor={chartPrimaryColor} stopOpacity={isDark ? 0.9 : 0.85} />
+                                  <stop offset="100%" stopColor={chartPrimaryColor} stopOpacity={isDark ? 0.25 : 0.2} />
                                 </linearGradient>
                               </defs>
                               <CartesianGrid strokeDasharray="3 3" stroke={chartGridColor} vertical={false} />
                               <XAxis dataKey="city" stroke={chartAxisColor} fontSize={12} tickLine={false} axisLine={false} />
                               <YAxis stroke={chartAxisColor} fontSize={12} tickLine={false} axisLine={false} />
                               <Tooltip
+                                cursor={{ fill: isDark ? 'rgba(255,255,255,0.04)' : 'rgba(0,0,0,0.04)' }}
                                 contentStyle={chartTooltipStyle}
                                 itemStyle={chartTooltipItemStyle}
                                 labelStyle={chartTooltipLabelStyle}
                               />
-                              <Area
-                                type="monotone"
+                              <Bar
                                 dataKey="revenue"
                                 name="Revenue (k)"
-                                stroke={chartPrimaryColor}
-                                strokeWidth={2.5}
-                                fillOpacity={1}
                                 fill="url(#revGrad)"
+                                radius={[10, 10, 0, 0]}
+                                barSize={42}
                               />
-                            </AreaChart>
+                            </BarChart>
                           </ResponsiveContainer>
                         </div>
                       </div>
@@ -1978,15 +1943,17 @@ export default function App() {
                             <div className="flex flex-col gap-2 sm:flex-row sm:items-end">
                               <textarea
                                 rows={2}
-                                value={draftEdits[m.id] ?? m.ai_draft_reply}
+                                value={draftEdits[m.id] ?? ''}
+                                placeholder={`Type a reply to ${m.sender_name}...`}
                                 onChange={(e) => setDraftEdits((prev) => ({ ...prev, [m.id]: e.target.value }))}
                                 className={`flex-1 rounded-xl border p-2.5 text-xs outline-none focus:border-zinc-500 ${t.input}`}
                               />
                               <button
                                 onClick={() => approveWhatsApp(m)}
-                                className={`inline-flex w-full sm:w-auto shrink-0 items-center justify-center gap-1.5 rounded-full px-4 py-2.5 text-xs transition ${t.primaryBtn}`}
+                                disabled={!(draftEdits[m.id] ?? '').trim()}
+                                className={`inline-flex w-full sm:w-auto shrink-0 items-center justify-center gap-1.5 rounded-full px-4 py-2.5 text-xs transition disabled:opacity-50 ${t.primaryBtn}`}
                               >
-                                <Send className="h-3.5 w-3.5" /> Approve & Send
+                                <Send className="h-3.5 w-3.5" /> Send
                               </button>
                             </div>
                           ) : (
