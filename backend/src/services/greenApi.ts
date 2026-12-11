@@ -3,6 +3,7 @@ import {
   analyzeWhatsAppInput,
   detectFallbackLanguage,
   PendingOrderContext,
+  PendingReviewContext,
   ReplyLanguage,
   scoreCandidateCV,
 } from './gemini';
@@ -77,15 +78,227 @@ interface PendingOrderSession extends PendingOrderContext {
   updatedAt: number;
 }
 
+interface PendingReviewSession extends PendingReviewContext {
+  updatedAt: number;
+}
+
 interface LanguagePreferenceSession {
   language: ReplyLanguage;
   updatedAt: number;
 }
 
 const ORDER_SESSION_TTL_MS = 15 * 60 * 1000;
+const REVIEW_SESSION_TTL_MS = 30 * 60 * 1000;
 const LANGUAGE_PREF_TTL_MS = 30 * 60 * 1000;
 const pendingOrders = new Map<string, PendingOrderSession>();
+const pendingReviews = new Map<string, PendingReviewSession>();
+const pendingReviewsByChat = new Map<string, PendingReviewSession>();
 const userLanguagePrefs = new Map<string, LanguagePreferenceSession>();
+
+function getActiveReviewSession(sessionKey: string, chatId: string): PendingReviewSession | undefined {
+  const direct = pendingReviews.get(sessionKey);
+  if (direct) {
+    if (Date.now() - direct.updatedAt > REVIEW_SESSION_TTL_MS) {
+      pendingReviews.delete(sessionKey);
+    } else {
+      return direct;
+    }
+  }
+  const byChat = pendingReviewsByChat.get(chatId) || pendingReviewsByChat.get('neon-group');
+  if (byChat) {
+    if (Date.now() - byChat.updatedAt > REVIEW_SESSION_TTL_MS) {
+      pendingReviewsByChat.delete(chatId);
+      pendingReviewsByChat.delete('neon-group');
+    } else {
+      return byChat;
+    }
+  }
+  return undefined;
+}
+
+function formatReviewRecordedLine(lang: ReplyLanguage, productName: string, rating: number): string {
+  const stars = '⭐'.repeat(Math.min(5, Math.max(1, rating)));
+  if (lang === 'urdu') {
+    return `✅ *ریویو محفوظ کر لیا گیا!* (${productName} — ${rating}/5 ${stars})`;
+  }
+  if (lang === 'roman_urdu') {
+    return `✅ *Review Record Ho Gaya Hai!* (${productName} — ${rating}/5 ${stars})`;
+  }
+  return `✅ *Review Recorded!* (${productName} — ${rating}/5 ${stars})`;
+}
+
+async function findRecentOrderProductForCustomer(
+  customerName: string,
+  orderNumber?: string
+): Promise<{ productId?: number; productName?: string; orderNumber?: string }> {
+  try {
+    if (orderNumber) {
+      const byNum = await query<{
+        order_number: string;
+        items_json: Array<{ productId?: number; name?: string }>;
+      }>('SELECT order_number, items_json FROM orders WHERE UPPER(order_number) = UPPER($1) LIMIT 1', [
+        orderNumber.trim(),
+      ]);
+      const first = Array.isArray(byNum.rows[0]?.items_json) ? byNum.rows[0].items_json[0] : undefined;
+      if (first?.productId) {
+        return {
+          productId: Number(first.productId),
+          productName: first.name,
+          orderNumber: byNum.rows[0].order_number,
+        };
+      }
+    }
+
+    const byName = await query<{
+      order_number: string;
+      items_json: Array<{ productId?: number; name?: string }>;
+    }>(
+      `SELECT order_number, items_json FROM orders
+       WHERE LOWER(customer_name) = LOWER($1)
+       ORDER BY created_at DESC LIMIT 1`,
+      [customerName.trim()]
+    );
+    const firstByName = Array.isArray(byName.rows[0]?.items_json) ? byName.rows[0].items_json[0] : undefined;
+    if (firstByName?.productId) {
+      return {
+        productId: Number(firstByName.productId),
+        productName: firstByName.name,
+        orderNumber: byName.rows[0].order_number,
+      };
+    }
+  } catch {
+    // Ignore lookup error and fall back
+  }
+  return {};
+}
+
+export async function recordWhatsAppReview(params: {
+  productId?: number;
+  productSlug?: string;
+  orderNumber?: string;
+  customerName: string;
+  rating: number;
+  comment: string;
+}): Promise<{ ok: boolean; productId?: number; productName?: string; rating: number; comment: string }> {
+  const safeRating = Math.min(5, Math.max(1, Math.round(Number(params.rating) || 5)));
+  const safeComment = (params.comment || '').trim() || 'Great product and delivery experience!';
+  let targetProductId = params.productId;
+  let targetProductName: string | undefined;
+
+  if (targetProductId) {
+    const res = await query<{ id: number; name: string }>('SELECT id, name FROM products WHERE id = $1', [
+      targetProductId,
+    ]);
+    if (res.rows[0]) {
+      targetProductId = res.rows[0].id;
+      targetProductName = res.rows[0].name;
+    } else {
+      targetProductId = undefined;
+    }
+  }
+
+  if (!targetProductId && params.productSlug) {
+    const res = await query<{ id: number; name: string }>('SELECT id, name FROM products WHERE slug = $1', [
+      params.productSlug,
+    ]);
+    if (res.rows[0]) {
+      targetProductId = res.rows[0].id;
+      targetProductName = res.rows[0].name;
+    }
+  }
+
+  if (!targetProductId) {
+    const fromOrder = await findRecentOrderProductForCustomer(params.customerName, params.orderNumber);
+    if (fromOrder.productId) {
+      targetProductId = fromOrder.productId;
+      targetProductName = fromOrder.productName;
+    }
+  }
+
+  if (!targetProductId) {
+    const fallbackProd = await query<{ id: number; name: string }>(
+      'SELECT id, name FROM products ORDER BY featured DESC, rating DESC, id ASC LIMIT 1'
+    );
+    if (fallbackProd.rows[0]) {
+      targetProductId = fallbackProd.rows[0].id;
+      targetProductName = fallbackProd.rows[0].name;
+    }
+  }
+
+  if (!targetProductId) {
+    return { ok: false, rating: safeRating, comment: safeComment };
+  }
+
+  await query(
+    `INSERT INTO reviews (product_id, customer_name, rating, comment, source)
+     VALUES ($1,$2,$3,$4,'WhatsApp')`,
+    [targetProductId, params.customerName || 'WhatsApp Customer', safeRating, safeComment]
+  );
+
+  await query(
+    `UPDATE products SET review_count = review_count + 1,
+     rating = ROUND(((rating * review_count + $1) / (review_count + 1))::numeric, 2)
+     WHERE id = $2`,
+    [safeRating, targetProductId]
+  );
+
+  return {
+    ok: true,
+    productId: targetProductId,
+    productName: targetProductName || 'NEON Product',
+    rating: safeRating,
+    comment: safeComment,
+  };
+}
+
+export async function sendDeliveredReviewRequest(params: {
+  trackingId: string;
+  orderNumber?: string;
+  customerName: string;
+  productId?: number;
+  productName?: string;
+  chatId?: string;
+}): Promise<{ sent: boolean; message: string; note?: string }> {
+  const targetChatId = params.chatId || cachedGroupChatId || 'neon-group';
+  const itemText = params.productName ? ` for *${params.productName}*` : '';
+  const orderText = params.orderNumber ? ` (Order *${params.orderNumber}*)` : '';
+  const message = [
+    '📦 *Order Delivered!*',
+    `Hi ${params.customerName || 'Valued Customer'}, your TCS Express parcel (*${params.trackingId}*)${itemText}${orderText} has been delivered!`,
+    '',
+    'We hope you love your order! Please reply with your *rating (1–5 stars)* and a short *review* so we can record your feedback.',
+  ].join('\n');
+
+  const sendResult = await sendWhatsAppMessage(targetChatId, message);
+
+  const reviewSession: PendingReviewSession = {
+    productId: params.productId,
+    productName: params.productName,
+    orderNumber: params.orderNumber,
+    updatedAt: Date.now(),
+  };
+  pendingReviewsByChat.set(targetChatId, reviewSession);
+  if (cachedGroupChatId) {
+    pendingReviewsByChat.set(cachedGroupChatId, reviewSession);
+  }
+
+  await query(
+    `INSERT INTO whatsapp_messages (chat_id, sender_name, direction, message_type, raw_text, detected_intent, ai_draft_reply, status)
+     VALUES ($1,$2,'outbound','text',$3,'REVIEW_REQUEST',$3,$4)`,
+    [
+      targetChatId,
+      params.customerName || 'Customer',
+      message,
+      sendResult.sent ? 'sent' : 'logged',
+    ]
+  ).catch(() => undefined);
+
+  console.log(
+    `[WhatsApp] Sent TCS Delivered review request for ${params.trackingId} to ${targetChatId} (sent=${sendResult.sent})`
+  );
+
+  return { sent: sendResult.sent, message, note: sendResult.note };
+}
 
 function getOrderSessionKey(chatId: string, senderKey: string): string {
   return `${chatId}:${senderKey}`;
@@ -636,6 +849,7 @@ async function processSingleNotification(): Promise<boolean> {
     const senderKey = body.senderData?.sender || senderName || chatId;
     const sessionKey = getOrderSessionKey(chatId, senderKey);
     const activeOrder = getActiveOrderSession(sessionKey);
+    const activeReview = getActiveReviewSession(sessionKey, chatId);
     const activeLangPref = getActiveLanguagePreference(sessionKey);
 
     // Fast-path: user explicitly cancelled an active order session
@@ -661,6 +875,7 @@ async function processSingleNotification(): Promise<boolean> {
       hasDocument,
       documentText,
       pendingOrder: activeOrder,
+      pendingReview: activeReview,
       preferredLanguage: activeLangPref,
     });
 
@@ -758,6 +973,43 @@ async function processSingleNotification(): Promise<boolean> {
         ]
       );
       finalReply = [finalReply, '', formatHiringStatusLine(replyLang, evalResult.score)].join('\n');
+    }
+
+    // Order received positive feedback -> arm pending review session so we record their next reply
+    if (analysis.intent === 'ORDER_RECEIVED_FEEDBACK') {
+      const recent = await findRecentOrderProductForCustomer(senderName, analysis.extractedOrderNumber);
+      const reviewSession: PendingReviewSession = {
+        productId: recent.productId,
+        productSlug: analysis.extractedProductSlug,
+        productName: recent.productName,
+        orderNumber: recent.orderNumber || analysis.extractedOrderNumber,
+        updatedAt: Date.now(),
+      };
+      pendingReviews.set(sessionKey, reviewSession);
+    }
+
+    // Customer submitted a review & rating -> record in reviews table & update product rating
+    if (analysis.intent === 'SUBMIT_REVIEW') {
+      const ratingToSave = analysis.extractedRating ?? 5;
+      const commentToSave = analysis.extractedReviewComment || analysis.transcript || rawText;
+      const recorded = await recordWhatsAppReview({
+        productId: activeReview?.productId,
+        productSlug: analysis.extractedProductSlug || activeReview?.productSlug,
+        orderNumber: analysis.extractedOrderNumber || activeReview?.orderNumber,
+        customerName: senderName,
+        rating: ratingToSave,
+        comment: commentToSave,
+      });
+      pendingReviews.delete(sessionKey);
+      pendingReviewsByChat.delete(chatId);
+      pendingReviewsByChat.delete('neon-group');
+      if (recorded.ok) {
+        finalReply = [
+          finalReply,
+          '',
+          formatReviewRecordedLine(replyLang, recorded.productName || 'NEON Product', recorded.rating),
+        ].join('\n');
+      }
     }
 
     const isManagerEscalation = analysis.intent === 'MANAGER_ESCALATION';

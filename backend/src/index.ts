@@ -21,7 +21,9 @@ import {
 } from './services/gemini';
 import {
   getGreenApiStatus,
+  recordWhatsAppReview,
   refreshGreenApiState,
+  sendDeliveredReviewRequest,
   sendWhatsAppMessage,
   startGreenApiPolling,
 } from './services/greenApi';
@@ -347,7 +349,40 @@ app.patch('/api/tcs/:trackingId/advance', async (req, res) => {
     if (shipment.order_id) {
       await query('UPDATE orders SET status = $1 WHERE id = $2', [newStatus, shipment.order_id]);
     }
-    res.json({ shipment: updated.rows[0] });
+
+    let reviewRequest: { sent: boolean; message: string; note?: string } | undefined;
+    if (newStatus === 'Delivered') {
+      let customerName = (updated.rows[0] as { recipient_name?: string })?.recipient_name || 'Customer';
+      let orderNumber: string | undefined;
+      let productId: number | undefined;
+      let productName: string | undefined;
+
+      if (shipment.order_id) {
+        const orderRes = await query<{
+          order_number: string;
+          customer_name: string;
+          items_json: Array<{ productId?: number; name?: string }>;
+        }>('SELECT order_number, customer_name, items_json FROM orders WHERE id = $1', [shipment.order_id]);
+        const ord = orderRes.rows[0];
+        if (ord) {
+          customerName = ord.customer_name || customerName;
+          orderNumber = ord.order_number;
+          const firstItem = Array.isArray(ord.items_json) ? ord.items_json[0] : undefined;
+          if (firstItem?.productId) productId = Number(firstItem.productId);
+          if (firstItem?.name) productName = firstItem.name;
+        }
+      }
+
+      reviewRequest = await sendDeliveredReviewRequest({
+        trackingId: (updated.rows[0] as { tracking_id?: string })?.tracking_id || req.params.trackingId,
+        orderNumber,
+        customerName,
+        productId,
+        productName,
+      });
+    }
+
+    res.json({ shipment: updated.rows[0], reviewRequest });
   } catch {
     res.status(500).json({ error: 'Failed to advance shipment' });
   }
@@ -467,7 +502,20 @@ app.post('/api/whatsapp/simulate', async (req, res) => {
       );
     }
 
-    res.json({ ok: true, message: inserted.rows[0], analysis });
+    let recordedReview:
+      | { ok: boolean; productId?: number; productName?: string; rating: number; comment: string }
+      | undefined;
+    if (analysis.intent === 'SUBMIT_REVIEW') {
+      recordedReview = await recordWhatsAppReview({
+        productSlug: analysis.extractedProductSlug,
+        orderNumber: analysis.extractedOrderNumber,
+        customerName: senderName || 'WhatsApp Tester',
+        rating: analysis.extractedRating ?? 5,
+        comment: analysis.extractedReviewComment || text,
+      });
+    }
+
+    res.json({ ok: true, message: inserted.rows[0], analysis, recordedReview });
   } catch (err) {
     res.status(500).json({ error: err instanceof Error ? err.message : 'Simulation failed' });
   }

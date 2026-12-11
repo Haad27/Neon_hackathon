@@ -69,9 +69,25 @@ export interface PendingOrderContext {
   phone?: string;
 }
 
+export interface PendingReviewContext {
+  productId?: number;
+  productSlug?: string;
+  productName?: string;
+  orderNumber?: string;
+}
+
 export interface WhatsAppAnalysis {
   transcript?: string;
-  intent: 'ORDER_INQUIRY' | 'PLACE_ORDER' | 'ORDER_CANCEL' | 'SUPPORT' | 'HIRING' | 'HIRING_NO_CV' | 'MANAGER_ESCALATION';
+  intent:
+    | 'ORDER_INQUIRY'
+    | 'PLACE_ORDER'
+    | 'ORDER_CANCEL'
+    | 'ORDER_RECEIVED_FEEDBACK'
+    | 'SUBMIT_REVIEW'
+    | 'SUPPORT'
+    | 'HIRING'
+    | 'HIRING_NO_CV'
+    | 'MANAGER_ESCALATION';
   replyLanguage: ReplyLanguage;
   explicitLanguagePreference?: ReplyLanguage;
   replyDraft: string;
@@ -80,6 +96,9 @@ export interface WhatsAppAnalysis {
   extractedCity?: string;
   extractedAddress?: string;
   extractedPhone?: string;
+  extractedRating?: number;
+  extractedReviewComment?: string;
+  extractedOrderNumber?: string;
   modelUsed: string;
 }
 
@@ -286,6 +305,7 @@ export async function analyzeWhatsAppInput(params: {
   hasDocument?: boolean;
   documentText?: string;
   pendingOrder?: PendingOrderContext;
+  pendingReview?: PendingReviewContext;
   preferredLanguage?: ReplyLanguage;
 }): Promise<WhatsAppAnalysis> {
   const { products, categories, summary: catalogSummary } = await getCachedCatalog();
@@ -293,6 +313,7 @@ export async function analyzeWhatsAppInput(params: {
   const hasAudio = Boolean(params.audioBase64 && params.audioMimeType);
   const rawText = params.text || '';
   const pending = params.pendingOrder;
+  const pendingReview = params.pendingReview;
   const preferredLangHint = params.preferredLanguage
     ? `use the user's active language preference ("${params.preferredLanguage}")`
     : 'DEFAULT to FULLY English ("english")';
@@ -306,6 +327,13 @@ export async function analyzeWhatsAppInput(params: {
 - Phone Number: ${pending.phone || 'MISSING'}
 IMPORTANT: If the user is providing any of the MISSING details (city, address, phone, quantity, or product), classify intent as "PLACE_ORDER" and extract those fields. If the user says cancel/exit/stop/nevermind/nahi/choro/کینسل, classify intent as "ORDER_CANCEL".`
     : 'ACTIVE PENDING ORDER FOR THIS USER: None';
+
+  const pendingReviewBlock = pendingReview
+    ? `ACTIVE PENDING REVIEW REQUEST FOR THIS USER:
+- Product: ${pendingReview.productName || pendingReview.productSlug || 'Recent Order'}
+- Order Number: ${pendingReview.orderNumber || 'Recent'}
+IMPORTANT: We recently asked this user for a review and rating (1-5). If they reply with a star rating (1 to 5) and/or review feedback, classify intent as "SUBMIT_REVIEW" and extract "extractedRating" (integer 1-5) and "extractedReviewComment".`
+    : 'ACTIVE PENDING REVIEW REQUEST FOR THIS USER: None';
 
   const prompt = `
 You are the automated WhatsApp assistant for NEON Store. You reply directly to "${params.senderName}".
@@ -351,12 +379,16 @@ CUSTOMER INTENTS:
 5. Cancel/Exit an order ("ORDER_CANCEL") -> briefly confirm the order was cancelled.
 6. Complaints / tracking / returns / general questions ("SUPPORT") -> give a direct, professional, helpful answer.
 7. Explicit Manager / Human Request ("MANAGER_ESCALATION") -> ONLY when the user explicitly asks to speak to a manager, owner, admin, or human (e.g. "manager se baat karni hai", "talk to a manager", "speak to human/admin"). Draft a brief, polite reply letting them know a manager will assist them shortly.
+8. Order Received / Positive Feedback ("ORDER_RECEIVED_FEEDBACK") -> When the user says they received their order and it was good/great/amazing (e.g. "I received the order and it was very good", "order mil gaya bohat acha tha") WITHOUT providing a 1-5 rating yet. Thank them warmly and ask them to share a rating (1 to 5 stars) and a short review so we can record it.
+9. Submit Review & Rating ("SUBMIT_REVIEW") -> When the user provides a rating (1 to 5 stars, e.g. "5/5", "5 stars", "4 out of 5") and/or a product review (either directly or in reply to our review request). Extract "extractedRating" (integer 1-5), "extractedReviewComment" (their review text), "extractedProductSlug" (if a product is mentioned), and "extractedOrderNumber" (e.g. "NEON-1234" if mentioned). Thank them warmly and confirm their review and rating have been recorded.
 
 WHATSAPP FORMATTING:
 - Short, clean, scannable lines. Use "• " for bullets and *bold* for product names/labels. Format prices as "PKR 184,999".
 - Never include code blocks, raw JSON, or internal slugs in "replyDraft".
 
 ${pendingBlock}
+
+${pendingReviewBlock}
 
 Categories: ${categories.join(', ')}
 Catalog:
@@ -372,13 +404,16 @@ Return ONLY valid JSON (no markdown fences):
   "transcript": "clean transcript if voice note was attached, else null",
   "replyLanguage": "english | urdu | roman_urdu",
   "explicitLanguagePreference": "english | urdu | roman_urdu | null",
-  "intent": "PLACE_ORDER | ORDER_CANCEL | ORDER_INQUIRY | SUPPORT | HIRING | HIRING_NO_CV | MANAGER_ESCALATION",
+  "intent": "PLACE_ORDER | ORDER_CANCEL | ORDER_INQUIRY | ORDER_RECEIVED_FEEDBACK | SUBMIT_REVIEW | SUPPORT | HIRING | HIRING_NO_CV | MANAGER_ESCALATION",
   "replyDraft": "...",
   "extractedProductSlug": "exact slug or null",
   "extractedQuantity": 1,
   "extractedCity": "city or null",
   "extractedAddress": "delivery address or null",
-  "extractedPhone": "phone number or null"
+  "extractedPhone": "phone number or null",
+  "extractedRating": null,
+  "extractedReviewComment": "review text or null",
+  "extractedOrderNumber": "NEON-XXXX or null"
 }
 `;
 
@@ -400,6 +435,10 @@ Return ONLY valid JSON (no markdown fences):
     const parsed = JSON.parse(cleaned);
     const explicitLanguagePreference = parseOptionalLanguage(parsed.explicitLanguagePreference);
     const replyLanguage = explicitLanguagePreference || normalizeReplyLanguage(parsed.replyLanguage);
+    const parsedRating =
+      parsed.extractedRating !== null && parsed.extractedRating !== undefined && parsed.extractedRating !== ''
+        ? Math.min(5, Math.max(1, Math.round(Number(parsed.extractedRating))))
+        : undefined;
     return {
       transcript: hasAudio ? parsed.transcript || rawText || '[Voice message]' : undefined,
       intent: parsed.intent || 'SUPPORT',
@@ -411,6 +450,9 @@ Return ONLY valid JSON (no markdown fences):
       extractedCity: parsed.extractedCity || undefined,
       extractedAddress: parsed.extractedAddress || undefined,
       extractedPhone: parsed.extractedPhone || undefined,
+      extractedRating: Number.isFinite(parsedRating) ? parsedRating : undefined,
+      extractedReviewComment: parsed.extractedReviewComment || undefined,
+      extractedOrderNumber: parsed.extractedOrderNumber || undefined,
       modelUsed: res.modelUsed,
     };
   } catch {
@@ -422,6 +464,35 @@ Return ONLY valid JSON (no markdown fences):
         intent: 'ORDER_CANCEL',
         replyLanguage: fallbackLang,
         replyDraft: 'Order cancelled. Let me know if you need anything else.',
+        modelUsed: 'fallback-rule-router',
+      };
+    }
+
+    const ratingMatch = lower.match(/\b([1-5])\s*(?:\/\s*5|out of 5|star|stars|★|⭐)\b/) || (pendingReview ? lower.match(/\b([1-5])\b/) : null);
+    if (ratingMatch || (pendingReview && rawText.trim().length > 3)) {
+      const rating = ratingMatch ? Number(ratingMatch[1]) : 5;
+      return {
+        transcript: hasAudio ? rawText || '[Voice message]' : undefined,
+        intent: 'SUBMIT_REVIEW',
+        replyLanguage: fallbackLang,
+        replyDraft: 'Thank you so much for your review and rating! We have recorded your feedback.',
+        extractedRating: rating,
+        extractedReviewComment: rawText.trim(),
+        modelUsed: 'fallback-rule-router',
+      };
+    }
+
+    const isReceivedPositive =
+      /(received|got|delivered|mil gaya|mil gya|pohanch)/.test(lower) &&
+      /(order|parcel|package|product|item)/.test(lower) &&
+      /(good|great|awesome|amazing|nice|excellent|love|loved|best|acha|achha|zabardast|behtreen)/.test(lower);
+    if (isReceivedPositive) {
+      return {
+        transcript: hasAudio ? rawText || '[Voice message]' : undefined,
+        intent: 'ORDER_RECEIVED_FEEDBACK',
+        replyLanguage: fallbackLang,
+        replyDraft:
+          'We are so glad to hear you received your order and loved it! Please reply with your *rating (1–5 stars)* and a short *review* so we can record your feedback.',
         modelUsed: 'fallback-rule-router',
       };
     }
