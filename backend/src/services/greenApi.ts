@@ -896,7 +896,11 @@ async function processSingleNotification(): Promise<boolean> {
 
     if (downloadUrl) {
       try {
-        const mediaResp = await fetch(downloadUrl);
+        let mediaResp = await fetch(downloadUrl);
+        if (!mediaResp.ok) {
+          console.warn(`[WhatsApp] Media download HTTP ${mediaResp.status}, retrying once...`);
+          mediaResp = await fetch(downloadUrl);
+        }
         if (mediaResp.ok) {
           const buf = Buffer.from(await mediaResp.arrayBuffer());
 
@@ -909,6 +913,7 @@ async function processSingleNotification(): Promise<boolean> {
                 ? 'audio/ogg'
                 : lowerMime;
             rawText = rawText || `[Voice Note ${fileName}]`;
+            console.log(`[WhatsApp] Downloaded voice note (${buf.length} bytes, mime=${audioMimeType})`);
           } else {
             messageType = 'document';
             hasDocument = true;
@@ -931,6 +936,8 @@ async function processSingleNotification(): Promise<boolean> {
           } catch (storageErr) {
             console.error('[Storage] Upload failed (continuing with in-memory buffer):', storageErr);
           }
+        } else {
+          console.error(`[WhatsApp] Media download failed with HTTP ${mediaResp.status} for ${fileName}`);
         }
       } catch (err) {
         console.error('[WhatsApp] Media download failed:', err);

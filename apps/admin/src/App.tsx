@@ -1817,13 +1817,50 @@ export default function App() {
                       </div>
                     )}
 
-                    {hrStage === 'onboarded' && (
+                    {hrStage === 'onboarded' && (() => {
+                      const onboardedNames = new Set(onboardedList.map((c) => c.name.trim().toLowerCase()));
+                      const staffCandidateIds = new Set(
+                        staffList.map((s) => s.onboarded_from_candidate_id).filter((id): id is number => Boolean(id))
+                      );
+                      const staffNames = new Set(staffList.map((s) => s.name.trim().toLowerCase()));
+
+                      const extraOnboarded = onboardedList.filter(
+                        (c) => !staffCandidateIds.has(c.id) && !staffNames.has(c.name.trim().toLowerCase())
+                      );
+
+                      const unifiedStaff = [
+                        ...staffList.map((s) => ({
+                          key: `staff-${s.id}`,
+                          name: s.name,
+                          code: s.employee_code,
+                          role: s.role,
+                          department: s.department,
+                          phone: s.phone,
+                          isNew:
+                            Boolean(s.onboarded_from_candidate_id) ||
+                            onboardedNames.has(s.name.trim().toLowerCase()),
+                        })),
+                        ...extraOnboarded.map((c) => ({
+                          key: `cand-onboarded-${c.id}`,
+                          name: c.name,
+                          code: `EMP-${200 + c.id}`,
+                          role: c.role_applied,
+                          department: 'Operations',
+                          phone: c.phone,
+                          isNew: true,
+                        })),
+                      ];
+
+                      const existingStaffCount = unifiedStaff.filter((s) => !s.isNew).length;
+                      const newHiresCount = unifiedStaff.filter((s) => s.isNew).length;
+
+                      return (
                       <div className="space-y-4">
                         <div className={`inline-flex flex-wrap gap-1 rounded-lg border p-1 ${t.card}`}>
                           {[
-                            { id: 'all', label: `All Team (${staffList.length + trainingList.length})` },
-                            { id: 'existing', label: `Existing Staff (${staffList.filter((s) => !s.onboarded_from_candidate_id).length})` },
-                            { id: 'new', label: `New Hires (${onboardedList.length + staffList.filter((s) => s.onboarded_from_candidate_id).length})` },
+                            { id: 'all', label: `All Team (${unifiedStaff.length + trainingList.length})` },
+                            { id: 'existing', label: `Existing Staff (${existingStaffCount})` },
+                            { id: 'new', label: `New Hires (${newHiresCount})` },
                             { id: 'intermediate', label: `Intermediate / Training (${trainingList.length})` },
                           ].map((f) => (
                             <button
@@ -1851,36 +1888,32 @@ export default function App() {
                             </thead>
                             <tbody className={`divide-y ${t.divideSoft}`}>
                               {(rosterFilter === 'all' || rosterFilter === 'existing' || rosterFilter === 'new') &&
-                                staffList
+                                unifiedStaff
                                   .filter((s) => {
-                                    const isNew = Boolean(s.onboarded_from_candidate_id) || s.name === 'Hafsa Nadeem' || s.name === 'Asadullah Khan';
-                                    if (rosterFilter === 'new') return isNew;
-                                    if (rosterFilter === 'existing') return !isNew;
+                                    if (rosterFilter === 'new') return s.isNew;
+                                    if (rosterFilter === 'existing') return !s.isNew;
                                     return true;
                                   })
-                                  .map((s) => {
-                                    const isNew = Boolean(s.onboarded_from_candidate_id) || s.name === 'Hafsa Nadeem' || s.name === 'Asadullah Khan';
-                                    return (
-                                      <tr key={`staff-${s.id}`}>
-                                        <td className="py-3 pr-4">
-                                          <p className={`font-medium ${t.heading}`}>{s.name}</p>
-                                          <p className={`text-xs ${t.subtle}`}>{s.employee_code}</p>
-                                        </td>
-                                        <td className={`py-3 pr-4 ${t.body}`}>{s.role}</td>
-                                        <td className={`py-3 pr-4 ${t.muted}`}>{s.department}</td>
-                                        <td className={`py-3 pr-4 text-xs ${t.muted}`}>{s.phone}</td>
-                                        <td className="py-3">
-                                          <span
-                                            className={`rounded-full px-2.5 py-0.5 text-xs font-medium ${
-                                              isNew ? t.accentBadge : t.emeraldPill
-                                            }`}
-                                          >
-                                            {isNew ? 'New Hire' : 'Existing Staff'}
-                                          </span>
-                                        </td>
-                                      </tr>
-                                    );
-                                  })}
+                                  .map((s) => (
+                                    <tr key={s.key}>
+                                      <td className="py-3 pr-4">
+                                        <p className={`font-medium ${t.heading}`}>{s.name}</p>
+                                        <p className={`text-xs ${t.subtle}`}>{s.code}</p>
+                                      </td>
+                                      <td className={`py-3 pr-4 ${t.body}`}>{s.role}</td>
+                                      <td className={`py-3 pr-4 ${t.muted}`}>{s.department}</td>
+                                      <td className={`py-3 pr-4 text-xs ${t.muted}`}>{s.phone}</td>
+                                      <td className="py-3">
+                                        <span
+                                          className={`rounded-full px-2.5 py-0.5 text-xs font-medium ${
+                                            s.isNew ? t.accentBadge : t.emeraldPill
+                                          }`}
+                                        >
+                                          {s.isNew ? 'New Hire' : 'Existing Staff'}
+                                        </span>
+                                      </td>
+                                    </tr>
+                                  ))}
 
                               {(rosterFilter === 'all' || rosterFilter === 'intermediate') &&
                                 trainingList.map((c) => (
@@ -1903,7 +1936,8 @@ export default function App() {
                           </table>
                         </div>
                       </div>
-                    )}
+                      );
+                    })()}
                   </div>
                 )}
 

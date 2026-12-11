@@ -39,26 +39,133 @@ function withTimeout<T>(promise: Promise<T>, ms: number, label: string): Promise
   });
 }
 
-let cachedCatalog: { products: ProductCatalogRow[]; categories: string[]; summary: string; fetchedAt: number } | null = null;
-
-async function getCachedCatalog(): Promise<{ products: ProductCatalogRow[]; categories: string[]; summary: string }> {
-  const now = Date.now();
-  if (cachedCatalog && now - cachedCatalog.fetchedAt < 30000) {
-    return cachedCatalog;
-  }
+async function getLiveCatalog(): Promise<{ products: ProductCatalogRow[]; categories: string[]; compactSummary: string }> {
+  // Always query live from the same PostgreSQL database used by the website and admin dashboard
   const { rows: products } = await query<ProductCatalogRow>(
-    'SELECT id, slug, name, category, tagline, description, price_pkr, stock, rating, specs_json FROM products ORDER BY rating DESC'
+    'SELECT id, slug, name, category, tagline, description, price_pkr, stock, rating, specs_json FROM products ORDER BY rating DESC, id ASC'
   );
   const categories = Array.from(new Set(products.map((p) => p.category).filter(Boolean)));
-  const summary = products
+  const compactSummary = products
+    .map(
+      (p) =>
+        `${p.name} | slug:${p.slug} | cat:${p.category} | PKR ${Number(p.price_pkr).toLocaleString()} | stock:${Number(p.stock)} | ${p.rating}★`
+    )
+    .join('\n');
+  return { products, categories, compactSummary };
+}
+
+const SEARCH_STOP_WORDS = new Set([
+  'the', 'and', 'for', 'with', 'you', 'your', 'have', 'has', 'are', 'was', 'were', 'this', 'that',
+  'what', 'which', 'how', 'much', 'many', 'price', 'stock', 'available', 'availability', 'buy',
+  'order', 'want', 'need', 'please', 'tell', 'show', 'give', 'details', 'about', 'from', 'into',
+  'kya', 'hai', 'hain', 'mujhe', 'mera', 'meri', 'chahiye', 'batao', 'bataen', 'kitne', 'kitna',
+  'milega', 'milta', 'karna', 'karo', 'bhai', 'apke', 'paas', 'mein', 'ka', 'ki', 'ke', 'ko', 'se',
+]);
+
+function findMatchingProducts(queryText: string, products: ProductCatalogRow[], limit = 12): ProductCatalogRow[] {
+  const cleaned = queryText.toLowerCase().replace(/[^a-z0-9\u0600-\u06FF\s-]/g, ' ');
+  const tokens = cleaned
+    .split(/\s+/)
+    .map((t) => t.trim())
+    .filter((t) => t.length >= 3 && !SEARCH_STOP_WORDS.has(t));
+
+  if (tokens.length === 0) return [];
+
+  const scored = products
+    .map((p) => {
+      const nameLower = p.name.toLowerCase();
+      const slugLower = p.slug.toLowerCase();
+      const catLower = (p.category || '').toLowerCase();
+      const bodyLower = `${p.tagline || ''} ${p.description || ''}`.toLowerCase();
+      let score = 0;
+      for (const tok of tokens) {
+        if (nameLower.includes(tok)) score += 6;
+        else if (slugLower.includes(tok)) score += 5;
+        else if (catLower.includes(tok)) score += 3;
+        else if (bodyLower.includes(tok)) score += 2;
+      }
+      return { product: p, score };
+    })
+    .filter((x) => x.score > 0)
+    .sort((a, b) => b.score - a.score || Number(b.product.rating) - Number(a.product.rating));
+
+  return scored.slice(0, limit).map((x) => x.product);
+}
+
+function formatDetailedMatches(matches: ProductCatalogRow[]): string {
+  if (matches.length === 0) return 'None (check full catalog below)';
+  return matches
     .map((p) => {
       const specs = formatSpecs(p.specs_json);
-      const shortDesc = (p.description || '').slice(0, 100);
-      return `${p.name} [slug:${p.slug} | cat:${p.category} | PKR ${Number(p.price_pkr).toLocaleString()} | stock:${p.stock} | ${p.rating}★] — ${p.tagline}. ${shortDesc}${specs ? ` Specs: ${specs}` : ''}`;
+      return [
+        `- Exact Name: ${p.name}`,
+        `  Slug: ${p.slug} | Category: ${p.category}`,
+        `  Price: PKR ${Number(p.price_pkr).toLocaleString()} | EXACT LIVE STOCK: ${Number(p.stock)} in stock | Rating: ${p.rating}★`,
+        `  Description: ${p.tagline ? `${p.tagline}. ` : ''}${(p.description || '').slice(0, 180)}`,
+        specs ? `  Specs: ${specs}` : '',
+      ]
+        .filter(Boolean)
+        .join('\n');
     })
     .join('\n');
-  cachedCatalog = { products, categories, summary, fetchedAt: now };
-  return cachedCatalog;
+}
+
+async function transcribeVoiceNote(
+  audioBase64: string,
+  audioMimeType: string
+): Promise<{ transcript: string; spokenLanguage: ReplyLanguage; explicitLanguagePreference?: ReplyLanguage; modelUsed: string }> {
+  const transcribePrompt = `
+Listen carefully to this WhatsApp voice message. It may be spoken in English, Urdu, or a mix of Urdu and English (Roman Urdu / Hinglish).
+1. Transcribe the exact spoken words accurately:
+   - If spoken in English -> transcribe in English, spokenLanguage = "english".
+   - If spoken purely in Urdu -> transcribe in natural Urdu script (اردو), spokenLanguage = "urdu".
+   - If spoken in a mix of Urdu and English -> transcribe in natural Roman Urdu, spokenLanguage = "roman_urdu".
+2. If the speaker explicitly asks to reply in a specific language (e.g. "reply in English", "Urdu mein batao", "Roman Urdu mein"), set "explicitLanguagePreference" to that language; otherwise null.
+
+Return ONLY valid JSON (no markdown fences):
+{
+  "transcript": "exact transcription of what the user said",
+  "spokenLanguage": "english | urdu | roman_urdu",
+  "explicitLanguagePreference": "english | urdu | roman_urdu | null"
+}
+`;
+
+  const contents = [
+    {
+      inlineData: {
+        data: audioBase64,
+        mimeType: audioMimeType,
+      },
+    },
+    { text: transcribePrompt },
+  ];
+
+  const res = await generateWithFallback(VOICE_MODELS, contents, 30000);
+  const cleaned = res.text.replace(/```json|```/g, '').trim();
+  try {
+    const parsed = JSON.parse(cleaned);
+    const transcript = typeof parsed.transcript === 'string' ? parsed.transcript.trim() : '';
+    if (!transcript) {
+      throw new Error('Empty transcript returned by Gemini');
+    }
+    return {
+      transcript,
+      spokenLanguage: normalizeReplyLanguage(parsed.spokenLanguage),
+      explicitLanguagePreference: parseOptionalLanguage(parsed.explicitLanguagePreference),
+      modelUsed: res.modelUsed,
+    };
+  } catch {
+    // If Gemini returned plain text instead of JSON, still use it as transcript
+    const fallbackTranscript = cleaned.replace(/^["']|["']$/g, '').trim();
+    if (!fallbackTranscript) {
+      throw new Error('Failed to parse voice transcription');
+    }
+    return {
+      transcript: fallbackTranscript,
+      spokenLanguage: detectFallbackLanguage(fallbackTranscript),
+      modelUsed: res.modelUsed,
+    };
+  }
 }
 
 async function generateWithFallback(
@@ -354,14 +461,41 @@ export async function analyzeWhatsAppInput(params: {
   pendingReview?: PendingReviewContext;
   preferredLanguage?: ReplyLanguage;
 }): Promise<WhatsAppAnalysis> {
-  const { products, categories, summary: catalogSummary } = await getCachedCatalog();
-
   const hasAudio = Boolean(params.audioBase64 && params.audioMimeType);
-  const rawText = params.text || '';
+  let rawText = params.text || '';
+  let voiceTranscript: string | undefined;
+  let voiceSpokenLanguage: ReplyLanguage | undefined;
+  let voiceExplicitLangPref: ReplyLanguage | undefined;
+
+  // Step 1: For voice notes, run a fast dedicated transcription + language detection call first
+  // so Urdu, English, and Roman Urdu audio is never bogged down by the full product catalog.
+  if (hasAudio) {
+    try {
+      const voiceRes = await transcribeVoiceNote(params.audioBase64!, params.audioMimeType!);
+      voiceTranscript = voiceRes.transcript;
+      voiceSpokenLanguage = voiceRes.spokenLanguage;
+      voiceExplicitLangPref = voiceRes.explicitLanguagePreference;
+      rawText = rawText ? `${rawText}\n${voiceTranscript}` : voiceTranscript;
+      console.log(
+        `[Gemini] Voice transcribed (${voiceRes.modelUsed}, lang=${voiceSpokenLanguage}): "${voiceTranscript.slice(0, 100)}"`
+      );
+    } catch (voiceErr) {
+      console.error(
+        '[Gemini] Dedicated voice transcription failed, will retry inline:',
+        voiceErr instanceof Error ? voiceErr.message : voiceErr
+      );
+    }
+  }
+
+  const { products, categories, compactSummary: catalogSummary } = await getLiveCatalog();
+  const matchedProducts = findMatchingProducts(rawText, products, 12);
+  const detailedMatchesBlock = formatDetailedMatches(matchedProducts);
+
   const pending = params.pendingOrder;
   const pendingReview = params.pendingReview;
-  const preferredLangHint = params.preferredLanguage
-    ? `use the user's active language preference ("${params.preferredLanguage}")`
+  const effectivePreferredLang = voiceExplicitLangPref || voiceSpokenLanguage || params.preferredLanguage;
+  const preferredLangHint = effectivePreferredLang
+    ? `use the user's active language preference ("${effectivePreferredLang}")`
     : 'DEFAULT to FULLY English ("english")';
 
   const pendingBlock = pending
@@ -445,16 +579,24 @@ OFFICIAL NEON STORE WEBSITE LINKS:
 - Staff Attendance Kiosk: ${SITE_LINKS.attendance}
 Share the relevant official URL above whenever the user asks for our website, online store, order tracking link, careers/hiring portal, or staff attendance portal. Never invent or use outdated URLs.
 
+STOCK & DATA ACCURACY (STRICT — ZERO HALLUCINATION):
+- Every product's name, PKR price, rating, and stock count comes LIVE from our Neon PostgreSQL database (the exact same database used by our Website and Admin Dashboard).
+- ALWAYS copy the EXACT product name, EXACT PKR price, EXACT rating, and EXACT stock count verbatim from the live database records below.
+- NEVER mix up, guess, round, or copy a stock number from one product to another similar product (for example, if one item has 55 in stock and another has 5 in stock, report 55 for the first and 5 for the second).
+
 ${pendingBlock}
 
 ${pendingReviewBlock}
 
+EXACT LIVE DATABASE MATCHES FOR THIS QUERY (AUTHORITATIVE — USE THESE EXACT NAMES, PRICES, AND STOCK COUNTS):
+${detailedMatchesBlock}
+
 Categories: ${categories.join(', ')}
-Catalog:
+Full Live Catalog:
 ${catalogSummary}
 
 Message text: "${rawText}"
-Has voice note: ${hasAudio ? 'YES (listen to attached audio)' : 'NO'}
+Has voice note: ${hasAudio ? (voiceTranscript ? `YES (already transcribed above in Message text; detected spoken language: ${voiceSpokenLanguage || 'english'})` : 'YES (listen to attached audio)') : 'NO'}
 Has CV/Document: ${params.hasDocument ? 'YES' : 'NO'}
 Document snippet: "${(params.documentText || '').slice(0, 600)}"
 
@@ -477,7 +619,8 @@ Return ONLY valid JSON (no markdown fences):
 `;
 
   try {
-    const contents = hasAudio
+    const attachAudioInline = hasAudio && !voiceTranscript;
+    const contents = attachAudioInline
       ? [
           {
             inlineData: {
@@ -490,20 +633,23 @@ Return ONLY valid JSON (no markdown fences):
       : prompt;
 
     const res = await generateWithFallback(
-      hasAudio ? VOICE_MODELS : TEXT_MODELS,
+      attachAudioInline ? VOICE_MODELS : TEXT_MODELS,
       contents,
-      hasAudio ? 35000 : 20000
+      attachAudioInline ? 35000 : 25000
     );
     const cleaned = res.text.replace(/```json|```/g, '').trim();
     const parsed = JSON.parse(cleaned);
-    const explicitLanguagePreference = parseOptionalLanguage(parsed.explicitLanguagePreference);
-    const replyLanguage = explicitLanguagePreference || normalizeReplyLanguage(parsed.replyLanguage);
+    const explicitLanguagePreference =
+      voiceExplicitLangPref || parseOptionalLanguage(parsed.explicitLanguagePreference);
+    const replyLanguage =
+      explicitLanguagePreference ||
+      (hasAudio && voiceSpokenLanguage ? voiceSpokenLanguage : normalizeReplyLanguage(parsed.replyLanguage));
     const parsedRating =
       parsed.extractedRating !== null && parsed.extractedRating !== undefined && parsed.extractedRating !== ''
         ? Math.min(5, Math.max(1, Math.round(Number(parsed.extractedRating))))
         : undefined;
     return {
-      transcript: hasAudio ? parsed.transcript || rawText || '[Voice message]' : undefined,
+      transcript: hasAudio ? voiceTranscript || parsed.transcript || rawText || '[Voice message]' : undefined,
       intent: parsed.intent || 'SUPPORT',
       replyLanguage,
       explicitLanguagePreference,
@@ -520,7 +666,7 @@ Return ONLY valid JSON (no markdown fences):
     };
   } catch (err) {
     console.error('[Gemini] analyzeWhatsAppInput failed, using fallback:', err instanceof Error ? err.message : err);
-    const fallbackLang = detectFallbackLanguage(rawText, params.preferredLanguage);
+    const fallbackLang = voiceExplicitLangPref || voiceSpokenLanguage || detectFallbackLanguage(rawText, params.preferredLanguage);
     const lower = (rawText + ' ' + (params.documentText || '')).toLowerCase();
     if (pending && /(cancel|exit|stop|nevermind|abort|nahi|choro|کینسل|ختم)/.test(lower)) {
       return {
