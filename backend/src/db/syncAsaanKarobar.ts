@@ -132,8 +132,8 @@ function extractCity(address: string | undefined): string {
   return 'Islamabad';
 }
 
-function toPkr(usd: number): number {
-  return Math.round((Number(usd) || 0) * USD_TO_PKR);
+function toPkr(amount: number): number {
+  return Math.round(Number(amount) || 0);
 }
 
 function readJsonFile<T>(filePath: string): T {

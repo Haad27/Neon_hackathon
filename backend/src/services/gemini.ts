@@ -13,8 +13,8 @@ function getClient(): GoogleGenAI | null {
 }
 
 // Fast, valid Gemini models: flash-lite first for instant text replies, flash first for accurate multilingual audio (EN/UR/Roman UR)
-const TEXT_MODELS = ['gemini-2.5-flash-lite', 'gemini-2.5-flash'];
-const VOICE_MODELS = ['gemini-2.5-flash', 'gemini-2.5-flash-lite'];
+const TEXT_MODELS = ['gemini-3.5-flash-lite', 'gemini-3.5-flash'];
+const VOICE_MODELS = ['gemini-3.5-flash', 'gemini-3.5-flash-lite'];
 
 export const SITE_LINKS = {
   storefront: process.env.STOREFRONT_URL || 'https://neon-ecommerce-phi.vercel.app/',
@@ -80,7 +80,6 @@ async function generateWithFallback(
           config: {
             responseMimeType: 'application/json',
             temperature: 0.2,
-            thinkingConfig: { thinkingBudget: 0 },
           },
         }),
         timeoutMs,
@@ -92,6 +91,7 @@ async function generateWithFallback(
       }
     } catch (err) {
       lastErr = err;
+      console.warn(`[Gemini] ${model} failed:`, err instanceof Error ? err.message : err);
     }
   }
   throw lastErr ?? new Error('All Gemini models failed');
@@ -419,7 +419,7 @@ CUSTOMER vs JOB APPLICANT (CV):
 CUSTOMER INTENTS:
 1. Available products -> list available products with category, PKR price, and stock.
 2. Product types/categories -> list all ${categories.length} categories (${categories.join(', ')}) with products in each.
-3. Specific product -> give its tagline, description, specs, PKR price, rating, and stock.
+3. Specific product / Availability check ("is X available?", "do you have X?") -> ALWAYS check the live Catalog above and answer dynamically with the exact stock status (in stock count or out of stock), PKR price, tagline, and key specs (or suggest the closest matching items if not found), plus the storefront URL (${SITE_LINKS.storefront}) when helpful.
 4. Order placement ("PLACE_ORDER"):
    - Extract "extractedProductSlug" (exact slug from catalog), "extractedQuantity", "extractedCity", "extractedAddress", "extractedPhone".
    - NEVER say "Order Confirmed" in "replyDraft" — our backend first asks the user for final confirmation and only confirms the order after the user explicitly confirms.
@@ -515,7 +515,8 @@ Return ONLY valid JSON (no markdown fences):
       extractedOrderNumber: parsed.extractedOrderNumber || undefined,
       modelUsed: res.modelUsed,
     };
-  } catch {
+  } catch (err) {
+    console.error('[Gemini] analyzeWhatsAppInput failed, using fallback:', err instanceof Error ? err.message : err);
     const fallbackLang = detectFallbackLanguage(rawText, params.preferredLanguage);
     const lower = (rawText + ' ' + (params.documentText || '')).toLowerCase();
     if (pending && /(cancel|exit|stop|nevermind|abort|nahi|choro|کینسل|ختم)/.test(lower)) {
