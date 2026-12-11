@@ -903,7 +903,11 @@ async function processSingleNotification(): Promise<boolean> {
           if (isAudioMsg) {
             messageType = 'audio';
             audioBase64 = buf.toString('base64');
-            audioMimeType = cleanMimeType || 'audio/ogg';
+            const lowerMime = cleanMimeType.toLowerCase();
+            audioMimeType =
+              !lowerMime.startsWith('audio/') || lowerMime === 'audio/oga' || lowerMime === 'audio/opus'
+                ? 'audio/ogg'
+                : lowerMime;
             rawText = rawText || `[Voice Note ${fileName}]`;
           } else {
             messageType = 'document';

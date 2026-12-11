@@ -12,9 +12,9 @@ function getClient(): GoogleGenAI | null {
   return cachedClient;
 }
 
-// Fast, valid Gemini models: flash-lite first for instant text replies, flash first for accurate multilingual audio (EN/UR/Roman UR)
+// Fast, valid Gemini models: flash-lite first for fast text and multilingual audio (EN/UR/Roman UR)
 const TEXT_MODELS = ['gemini-3.5-flash-lite', 'gemini-3.5-flash'];
-const VOICE_MODELS = ['gemini-3.5-flash', 'gemini-3.5-flash-lite'];
+const VOICE_MODELS = ['gemini-3.5-flash-lite', 'gemini-3.5-flash'];
 
 export const SITE_LINKS = {
   storefront: process.env.STOREFRONT_URL || 'https://neon-ecommerce-phi.vercel.app/',
@@ -53,7 +53,8 @@ async function getCachedCatalog(): Promise<{ products: ProductCatalogRow[]; cate
   const summary = products
     .map((p) => {
       const specs = formatSpecs(p.specs_json);
-      return `${p.name} [slug:${p.slug} | cat:${p.category} | PKR ${Number(p.price_pkr).toLocaleString()} | stock:${p.stock} | ${p.rating}★] — ${p.tagline}. ${p.description}${specs ? ` Specs: ${specs}` : ''}`;
+      const shortDesc = (p.description || '').slice(0, 100);
+      return `${p.name} [slug:${p.slug} | cat:${p.category} | PKR ${Number(p.price_pkr).toLocaleString()} | stock:${p.stock} | ${p.rating}★] — ${p.tagline}. ${shortDesc}${specs ? ` Specs: ${specs}` : ''}`;
     })
     .join('\n');
   cachedCatalog = { products, categories, summary, fetchedAt: now };
@@ -491,7 +492,7 @@ Return ONLY valid JSON (no markdown fences):
     const res = await generateWithFallback(
       hasAudio ? VOICE_MODELS : TEXT_MODELS,
       contents,
-      hasAudio ? 18000 : 10000
+      hasAudio ? 35000 : 20000
     );
     const cleaned = res.text.replace(/```json|```/g, '').trim();
     const parsed = JSON.parse(cleaned);
