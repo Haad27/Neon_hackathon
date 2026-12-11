@@ -533,8 +533,16 @@ async function processSingleNotification(): Promise<boolean> {
         const mediaResp = await fetch(downloadUrl);
         if (mediaResp.ok) {
           const buf = Buffer.from(await mediaResp.arrayBuffer());
-          const stored = await saveUploadedFile(buf, fileName, isAudioMsg ? 'voice' : 'cvs');
+          const stored = await saveUploadedFile(
+            buf,
+            fileName,
+            isAudioMsg ? 'VM' : 'CVs',
+            cleanMimeType || (isAudioMsg ? 'audio/ogg' : undefined)
+          );
           mediaUrl = stored.url;
+          console.log(
+            `[Storage] Uploaded WhatsApp ${isAudioMsg ? 'voice note' : 'document'} to ${stored.storageProvider}: ${stored.key}`
+          );
 
           if (isAudioMsg) {
             messageType = 'audio';
@@ -548,8 +556,8 @@ async function processSingleNotification(): Promise<boolean> {
             rawText = rawText || `[Document: ${fileName}]`;
           }
         }
-      } catch {
-        // Non-fatal media download failure
+      } catch (err) {
+        console.error('[WhatsApp] Media download/storage failed:', err);
       }
     }
 
@@ -703,6 +711,30 @@ async function processSingleNotification(): Promise<boolean> {
         sendResult.sent ? 'sent' : 'failed',
       ]
     );
+
+    const senderSlug = (senderName || 'user')
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, '_')
+      .replace(/^_+|_+$/g, '') || 'user';
+    const chatRecord = {
+      chatId: chatId || 'demo-group',
+      senderName,
+      messageType,
+      rawText,
+      transcript: analysis.transcript || null,
+      detectedIntent: analysis.intent,
+      reply: finalReply,
+      mediaUrl: mediaUrl || null,
+      timestamp: new Date().toISOString(),
+    };
+    saveUploadedFile(
+      Buffer.from(JSON.stringify(chatRecord, null, 2)),
+      `chat_${senderSlug}.json`,
+      'VM',
+      'application/json'
+    ).catch((err) => {
+      console.error('[Storage] Failed to archive WhatsApp chat JSON:', err);
+    });
   }
   return true;
 }

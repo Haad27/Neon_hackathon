@@ -6,7 +6,14 @@ import { pool, query } from './db/pool';
 import { ensureSchema } from './db/schema';
 import { seedDatabaseIfEmpty } from './db/seed';
 import { syncAsaanKarobarData } from './db/syncAsaanKarobar';
-import { getUploadRoot, saveUploadedFile } from './services/storage';
+import {
+  extractS3KeyFromUrl,
+  getPresignedUrl,
+  getStorageInfo,
+  getUploadRoot,
+  isS3Enabled,
+  saveUploadedFile,
+} from './services/storage';
 import {
   analyzeWhatsAppInput,
   generateMarketingCampaignCopy,
@@ -48,10 +55,12 @@ function calculateDeliveryFee(city: string, weightKg = 1.2): number {
 app.get('/api/health', async (_req, res) => {
   try {
     await pool.query('SELECT 1');
+    const storageInfo = getStorageInfo();
     res.json({
       ok: true,
       database: 'neon-postgres',
-      storage: process.env.STORAGE_MODE || 'local',
+      storage: storageInfo.provider,
+      storageInfo,
       greenApi: getGreenApiStatus(),
       timestamp: new Date().toISOString(),
     });
@@ -78,6 +87,50 @@ app.get('/api/products', async (req, res) => {
     res.json({ products: filtered });
   } catch (err) {
     res.status(500).json({ error: err instanceof Error ? err.message : 'Failed to load products' });
+  }
+});
+
+app.post('/api/products/:id/image', upload.single('image'), async (req, res) => {
+  try {
+    const productId = Number(req.params.id);
+    if (!req.file) {
+      return res.status(400).json({ error: 'Image file is required' });
+    }
+    const existing = await query('SELECT id FROM products WHERE id = $1', [productId]);
+    if (!existing.rows.length) {
+      return res.status(404).json({ error: 'Product not found' });
+    }
+    const stored = await saveUploadedFile(
+      req.file.buffer,
+      req.file.originalname,
+      'Products',
+      req.file.mimetype
+    );
+    const updated = await query(
+      'UPDATE products SET image_url = $1 WHERE id = $2 RETURNING *',
+      [stored.url, productId]
+    );
+    res.json({ ok: true, product: updated.rows[0], file: stored });
+  } catch (err) {
+    res.status(500).json({ error: err instanceof Error ? err.message : 'Product image upload failed' });
+  }
+});
+
+app.post('/api/storage/upload', upload.single('file'), async (req, res) => {
+  try {
+    if (!req.file) {
+      return res.status(400).json({ error: 'File is required' });
+    }
+    const folder = String((req.body as { folder?: string })?.folder || 'Products').trim() || 'Products';
+    const stored = await saveUploadedFile(
+      req.file.buffer,
+      req.file.originalname,
+      folder,
+      req.file.mimetype
+    );
+    res.json({ ok: true, file: stored });
+  } catch (err) {
+    res.status(500).json({ error: err instanceof Error ? err.message : 'Upload failed' });
   }
 });
 
@@ -685,6 +738,7 @@ app.get('/api/candidates/:id/cv.pdf', async (req, res) => {
       role_applied: string;
       email: string;
       phone: string;
+      cv_url: string | null;
       ai_score: number;
       ai_summary: string;
       cv_text: string;
@@ -695,6 +749,21 @@ app.get('/api/candidates/:id/cv.pdf', async (req, res) => {
     if (!rows.length) return res.status(404).send('Candidate not found');
 
     const cand = rows[0];
+    if (cand.cv_url && /^https?:\/\//i.test(cand.cv_url)) {
+      if (isS3Enabled()) {
+        try {
+          const key = extractS3KeyFromUrl(cand.cv_url);
+          if (key) {
+            const freshUrl = await getPresignedUrl(key);
+            return res.redirect(302, freshUrl);
+          }
+        } catch (err) {
+          console.error('[Storage] Failed to refresh presigned CV URL:', err);
+        }
+      }
+      return res.redirect(302, cand.cv_url);
+    }
+
     const pdfBuffer = buildCandidatePdfBuffer(cand);
     const safeName = cand.name.replace(/[^a-zA-Z0-9_-]/g, '_');
     res.setHeader('Content-Type', 'application/pdf');
@@ -716,11 +785,18 @@ app.post('/api/candidates', upload.single('cv'), async (req, res) => {
     };
 
     let cvUrl: string | null = null;
+    let storageProvider: 'local' | 's3' | undefined;
     let extractedText = cvText || '';
 
     if (req.file) {
-      const stored = await saveUploadedFile(req.file.buffer, req.file.originalname, 'cvs');
+      const stored = await saveUploadedFile(
+        req.file.buffer,
+        req.file.originalname,
+        'CVs',
+        req.file.mimetype
+      );
       cvUrl = stored.url;
+      storageProvider = stored.storageProvider;
       if (!extractedText) {
         extractedText = req.file.buffer.toString('utf8').replace(/[^\x20-\x7E\n]/g, ' ').slice(0, 3000);
       }
@@ -748,7 +824,12 @@ app.post('/api/candidates', upload.single('cv'), async (req, res) => {
         JSON.stringify(evaluation.gaps),
       ]
     );
-    res.json({ ok: true, candidate: inserted.rows[0], modelUsed: evaluation.modelUsed });
+    res.json({
+      ok: true,
+      candidate: inserted.rows[0],
+      modelUsed: evaluation.modelUsed,
+      ...(storageProvider ? { storageProvider } : {}),
+    });
   } catch (err) {
     res.status(500).json({ error: err instanceof Error ? err.message : 'CV submission failed' });
   }
@@ -888,6 +969,7 @@ app.get('/api/admin/overview', async (_req, res) => {
       marketing: mktAgg.rows[0],
       candidates: candAgg.rows[0],
       greenApi: getGreenApiStatus(),
+      storage: getStorageInfo(),
     });
   } catch (err) {
     res.status(500).json({ error: err instanceof Error ? err.message : 'Overview error' });
