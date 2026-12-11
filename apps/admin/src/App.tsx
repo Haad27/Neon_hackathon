@@ -42,7 +42,7 @@ import {
   CartesianGrid,
 } from 'recharts';
 
-const API = 'http://localhost:4000/api';
+const API = import.meta.env.VITE_API_URL || '/api';
 
 type Tab = 'overview' | 'inventory' | 'marketing' | 'attendance' | 'hiring' | 'whatsapp';
 
@@ -279,11 +279,11 @@ export default function App() {
       }
     : {
         shell: 'mono-canvas-light text-[#0d0d0f]',
-        sidebar: 'border-white/80 bg-white/95 backdrop-blur-xl shadow-[0_8px_32px_rgba(0,0,0,0.06)]',
-        header: 'border-black/[0.05] bg-transparent',
-        card: 'border-white/80 bg-white/90 backdrop-blur-xl shadow-[0_8px_30px_rgba(0,0,0,0.04)]',
-        glassCard: 'border-white/75 bg-white/55 backdrop-blur-2xl shadow-[0_8px_30px_rgba(0,0,0,0.04)]',
-        heroCard: 'border-black bg-[#0d0d0f] text-white shadow-[0_14px_36px_rgba(0,0,0,0.18)]',
+        sidebar: 'border-white bg-white shadow-[0_10px_36px_rgba(0,0,0,0.08)]',
+        header: 'border-transparent bg-transparent',
+        card: 'border-white/75 bg-white/45 backdrop-blur-xl shadow-[0_8px_32px_rgba(0,0,0,0.06)]',
+        glassCard: 'border-white/75 bg-white/25 backdrop-blur-xl shadow-[0_8px_32px_rgba(0,0,0,0.06)]',
+        heroCard: 'border-black bg-[#000000] text-white shadow-[0_14px_36px_rgba(0,0,0,0.22)]',
         heroMuted: 'text-zinc-400',
         heroIconBox: 'bg-white/15 text-white',
         heroPill: 'bg-white/15 text-white',
@@ -306,7 +306,7 @@ export default function App() {
         navIconInactive: 'text-zinc-500',
         navBadge: 'bg-zinc-200/90 text-zinc-900',
         portalLink: 'border-black/[0.08] bg-zinc-50/80 text-zinc-600 hover:border-black/25 hover:text-[#0d0d0f]',
-        input: 'border-white/80 bg-white/80 backdrop-blur-md text-[#0d0d0f] placeholder-zinc-400 shadow-sm focus:border-black/40',
+        input: 'border-white/75 bg-white/50 backdrop-blur-md text-[#0d0d0f] placeholder-zinc-400 shadow-sm focus:border-black/40',
         inputCard: 'border-black/[0.1] bg-white text-zinc-900 focus:border-black/40',
         iconBtn: 'border-white/80 bg-white/90 text-zinc-700 shadow-sm hover:border-black/20 hover:text-[#0d0d0f]',
         syncBtn: 'border-[#0d0d0f] bg-[#0d0d0f] text-white hover:bg-zinc-800 font-medium shadow-sm',
@@ -326,9 +326,9 @@ export default function App() {
         tabInactive: 'text-zinc-500 hover:text-[#0d0d0f]',
         outlineBtn: 'border-black/[0.15] text-zinc-800 hover:bg-black/[0.04]',
         outlineBtnSubtle: 'border-black/[0.12] text-zinc-700 hover:bg-black/[0.04] hover:text-[#0d0d0f]',
-        outlineBtnLight: 'border-black/[0.15] bg-white text-zinc-900 hover:border-black/40',
-        outlineBtnCard: 'border-black/[0.15] bg-white text-zinc-900 hover:border-black/40',
-        stickyHead: 'bg-white/95 border-black/[0.08] text-zinc-500',
+        outlineBtnLight: 'border-white/75 bg-white/50 backdrop-blur-md text-zinc-900 hover:bg-white/75 hover:border-black/25',
+        outlineBtnCard: 'border-white/75 bg-white/50 backdrop-blur-md text-zinc-900 hover:bg-white/75 hover:border-black/25',
+        stickyHead: 'bg-transparent backdrop-blur-md border-black/[0.08] text-zinc-600',
         cvBtn: 'border-black/[0.15] bg-white text-[#0d0d0f] hover:border-black/50',
         cvBtnSecondary: 'border-black/[0.12] text-zinc-600 hover:text-[#0d0d0f]',
         coursePassed: 'border-black/20 bg-black/[0.06] text-[#0d0d0f]',
@@ -583,10 +583,12 @@ export default function App() {
     [attendance]
   );
 
-  const attendanceDays = useMemo(
-    () => ['All', ...Array.from(new Set(attendance.map((a) => a.date_str?.slice(8, 10)).filter(Boolean))).sort()],
-    [attendance]
-  );
+  const attendanceDays = useMemo(() => {
+    const monthNum = attMonth === 'All' ? 1 : Number(attMonth);
+    const yearNum = attYear === 'All' ? new Date().getFullYear() : Number(attYear);
+    const daysInMonth = attMonth === 'All' ? 31 : new Date(yearNum, monthNum, 0).getDate();
+    return ['All', ...Array.from({ length: daysInMonth }, (_, i) => String(i + 1).padStart(2, '0'))];
+  }, [attMonth, attYear]);
 
   const filteredAttendance = useMemo(
     () =>
@@ -658,9 +660,9 @@ export default function App() {
           {/* Logo */}
           <div className="flex items-center gap-3 px-2.5">
             <div className={`flex h-9 w-9 items-center justify-center rounded-xl text-sm font-bold shadow-sm ${isDark ? 'bg-white text-[#0d0d0f]' : 'bg-[#0d0d0f] text-white'}`}>
-              N
+              AK
             </div>
-            <span className={`text-[19px] font-bold tracking-tight ${t.heading}`}>TailNEON</span>
+            <span className={`text-[19px] font-bold tracking-tight ${t.heading}`}>Asaan Karobar</span>
           </div>
 
           {/* MENU Section */}
@@ -833,142 +835,244 @@ export default function App() {
               </div>
             ) : (
               <>
-                {/* TAB 1: DASHBOARD (TailAdmin Reference Layout) */}
+                {/* TAB 1: DASHBOARD (Monochrome Black / Transparent Glass / White Reference Layout) */}
                 {tab === 'overview' && (
                   <div className="space-y-6">
-                    {/* Top Row: Left (2 KPIs + Bar Chart) | Right (Monthly Profit Target Gauge) */}
-                    <div className="grid gap-6 xl:grid-cols-12">
-                      <div className="xl:col-span-7 space-y-6">
-                        <div className="grid gap-5 sm:grid-cols-2">
-                          {/* KPI 1 — Monochrome Hero Card */}
-                          <div className={`rounded-[24px] border p-5 ${t.heroCard}`}>
-                            <div className={`flex h-11 w-11 items-center justify-center rounded-xl ${t.heroIconBox}`}>
-                              <TrendingUp className="h-5 w-5" />
+                    {/* Top Row: Left (Pure Black Overall Info) | Middle (Transparent Glass Dual Area Graph) | Right (Pure White Month Progress) */}
+                    <div className="grid gap-5 xl:grid-cols-12">
+                      {/* Left: Pure Black Hero Card ("Overall Information") */}
+                      <div className={`xl:col-span-4 flex flex-col justify-between rounded-[24px] border p-5 ${t.heroCard}`}>
+                        <div>
+                          <div className="flex items-center justify-between">
+                            <h3 className="text-sm font-medium tracking-tight opacity-90">Overall information</h3>
+                            <span className={`inline-flex items-center gap-0.5 rounded-full px-2.5 py-0.5 text-[11px] font-medium ${t.heroPill}`}>
+                              <ArrowUpRight className="h-3 w-3" /> +14.2%
+                            </span>
+                          </div>
+
+                          <div className="mt-4 grid grid-cols-2 items-center gap-3">
+                            <div>
+                              <p className="text-2xl font-bold tracking-tight tabular-nums">
+                                {((overview?.orders.revenue_pkr || 0) / 1000).toFixed(0)}k
+                              </p>
+                              <p className={`mt-0.5 text-[11px] leading-tight ${t.heroMuted}`}>
+                                Total Revenue (PKR)
+                              </p>
                             </div>
-                            <div className="mt-4 flex items-end justify-between">
-                              <div>
-                                <p className={`text-sm ${t.heroMuted}`}>Total Revenue</p>
-                                <h3 className="mt-1 text-2xl font-bold tracking-tight tabular-nums">
-                                  PKR {(overview?.orders.revenue_pkr || 0).toLocaleString()}
-                                </h3>
-                              </div>
-                              <span className={`inline-flex items-center gap-0.5 rounded-full px-2.5 py-0.5 text-xs font-medium ${t.heroPill}`}>
-                                <ArrowUpRight className="h-3.5 w-3.5" /> +14.2%
-                              </span>
+                            <div className={`border-l pl-3 ${isDark ? 'border-black/15' : 'border-white/15'}`}>
+                              <p className="text-2xl font-bold tracking-tight tabular-nums">
+                                {((overview?.orders.profit_pkr || 0) / 1000).toFixed(0)}k
+                              </p>
+                              <p className={`mt-0.5 text-[11px] leading-tight ${t.heroMuted}`}>
+                                Net Profit ({overview?.orders.margin_pct || 28}%)
+                              </p>
                             </div>
                           </div>
 
-                          {/* KPI 2 */}
-                          <div className={`rounded-[24px] border p-5 ${t.card}`}>
-                            <div className={`flex h-11 w-11 items-center justify-center rounded-xl ${t.iconBox}`}>
-                              <Package className="h-5 w-5" />
-                            </div>
-                            <div className="mt-4 flex items-end justify-between">
-                              <div>
-                                <p className={`text-sm ${t.muted}`}>Net Profit ({overview?.orders.margin_pct || 28}%)</p>
-                                <h3 className={`mt-1 text-2xl font-bold tracking-tight tabular-nums ${t.heading}`}>
-                                  PKR {(overview?.orders.profit_pkr || 0).toLocaleString()}
-                                </h3>
-                              </div>
-                              <span className={`inline-flex items-center gap-0.5 rounded-full px-2.5 py-0.5 text-xs font-medium ${t.emeraldPill}`}>
-                                <ArrowUpRight className="h-3.5 w-3.5" /> +18.6%
-                              </span>
-                            </div>
+                          {/* Sleek Progress Bar */}
+                          <div className={`mt-4 h-1.5 w-full overflow-hidden rounded-full ${isDark ? 'bg-black/15' : 'bg-white/20'}`}>
+                            <div
+                              className={`h-full rounded-full ${isDark ? 'bg-[#0d0d0f]' : 'bg-white'}`}
+                              style={{ width: `${Math.min(100, targetProgress)}%` }}
+                            />
                           </div>
                         </div>
 
-                        {/* Monthly Sales & Profit Bar Chart — Frosted Glass */}
-                        <div className={`rounded-[24px] border p-6 ${t.glassCard}`}>
-                          <div className="mb-4 flex items-center justify-between">
-                            <h3 className={`text-base font-semibold ${t.heading}`}>Monthly Revenue & Profit (PKR k)</h3>
-                            <span className={`text-xs ${t.muted}`}>Last 6 months</span>
+                        {/* 3 Tonal Nested Mini-Cards (Silver -> Light Grey -> Pure White) */}
+                        <div className="mt-5 grid grid-cols-3 gap-2.5 text-center">
+                          <div className="rounded-2xl bg-[#b8b9be] px-2 py-3 text-[#0d0d0f]">
+                            <Package className="mx-auto h-4 w-4 opacity-80" />
+                            <p className="mt-2 text-lg font-bold leading-none tabular-nums">
+                              {overview?.orders.total_orders || 0}
+                            </p>
+                            <p className="mt-1 text-[10px] font-medium opacity-75">Orders</p>
                           </div>
-                          <div className="h-56 w-full">
-                            <ResponsiveContainer width="100%" height="100%">
-                              <BarChart data={MONTHLY_SALES} barGap={6}>
-                                <CartesianGrid strokeDasharray="3 3" stroke={chartGridColor} vertical={false} />
-                                <XAxis dataKey="month" stroke={chartAxisColor} fontSize={12} tickLine={false} axisLine={false} />
-                                <YAxis stroke={chartAxisColor} fontSize={12} tickLine={false} axisLine={false} />
-                                <Tooltip
-                                  cursor={{ fill: chartCursorFill }}
-                                  contentStyle={chartTooltipStyle}
-                                  itemStyle={chartTooltipItemStyle}
-                                  labelStyle={chartTooltipLabelStyle}
-                                />
-                                <Bar dataKey="revenue" name="Revenue (k)" fill={chartPrimaryColor} radius={[8, 8, 0, 0]} maxBarSize={22} />
-                                <Bar dataKey="profit" name="Profit (k)" fill={chartSecondaryColor} radius={[8, 8, 0, 0]} maxBarSize={22} />
-                              </BarChart>
-                            </ResponsiveContainer>
+                          <div className="rounded-2xl bg-[#e4e4e7] px-2 py-3 text-[#0d0d0f]">
+                            <Users className="mx-auto h-4 w-4 opacity-80" />
+                            <p className="mt-2 text-lg font-bold leading-none tabular-nums">
+                              {overview?.staff.present_today || 0}/{overview?.staff.total_staff || 0}
+                            </p>
+                            <p className="mt-1 text-[10px] font-medium opacity-75">Present</p>
+                          </div>
+                          <div className="rounded-2xl bg-white px-2 py-3 text-[#0d0d0f]">
+                            <CheckCircle2 className="mx-auto h-4 w-4 opacity-80" />
+                            <p className="mt-2 text-lg font-bold leading-none tabular-nums">
+                              {overview?.products.total_stock || 0}
+                            </p>
+                            <p className="mt-1 text-[10px] font-medium opacity-75">In Stock</p>
                           </div>
                         </div>
                       </div>
 
-                      {/* Right Column: Monochrome Semi-Circle Target + Store & Staff Snapshot */}
-                      <div className={`xl:col-span-5 flex flex-col justify-between rounded-[24px] border p-6 ${t.card}`}>
-                        <div>
-                          <div className="flex items-start justify-between">
-                            <div>
-                              <h3 className={`text-base font-semibold ${t.heading}`}>Monthly Target</h3>
-                              <p className={`text-xs ${t.muted}`}>Profit & store performance</p>
-                            </div>
-                            <span className={`rounded-full px-2.5 py-0.5 text-xs font-medium ${t.accentBadge}`}>
-                              {overview?.products.avg_rating || 4.85} ★ Rating
-                            </span>
-                          </div>
-
-                          {/* Semi-Circle Progress Gauge */}
-                          <div className="relative mx-auto mt-6 flex w-64 flex-col items-center">
-                            <svg viewBox="0 0 200 115" className="w-full overflow-visible">
-                              <path
-                                d="M 20 100 A 80 80 0 0 1 180 100"
-                                fill="none"
-                                stroke={isDark ? 'rgba(255,255,255,0.12)' : '#e4e4e7'}
-                                strokeWidth="14"
-                                strokeLinecap="round"
-                              />
-                              <path
-                                d="M 20 100 A 80 80 0 0 1 180 100"
-                                fill="none"
-                                stroke={chartPrimaryColor}
-                                strokeWidth="14"
-                                strokeLinecap="round"
-                                strokeDasharray="251.3"
-                                strokeDashoffset={251.3 * (1 - targetProgress / 100)}
-                              />
-                            </svg>
-                            <div className="-mt-12 text-center">
-                              <p className={`text-3xl font-bold tabular-nums ${t.heading}`}>{targetProgress}%</p>
-                              <span className={`mt-1 inline-block rounded-full px-2.5 py-0.5 text-xs font-medium ${t.emeraldPill}`}>
-                                +10.4% vs last month
+                      {/* Middle: Transparent Frosted-Glass Overlapping Area Graph ("Monthly Process") */}
+                      <div className={`xl:col-span-5 flex flex-col justify-between rounded-[24px] border p-5 ${t.glassCard}`}>
+                        <div className="mb-3 flex items-start justify-between">
+                          <div>
+                            <h3 className={`text-base font-semibold ${t.heading}`}>Monthly process</h3>
+                            <div className="mt-2 flex items-center gap-4 text-xs">
+                              <span className={`inline-flex items-center gap-1.5 font-medium ${t.heading}`}>
+                                <span className={`h-2 w-2 rounded-full ${isDark ? 'bg-white' : 'bg-black'}`} />
+                                Revenue (k)
+                              </span>
+                              <span className={`inline-flex items-center gap-1.5 ${t.muted}`}>
+                                <span className="h-2 w-2 rounded-full bg-zinc-500" />
+                                Profit (k)
                               </span>
                             </div>
                           </div>
-
-                          <p className={`mt-6 text-center text-xs leading-relaxed ${t.muted}`}>
-                            {overview?.orders.total_orders || 0} orders fulfilled across Pakistan with{' '}
-                            {overview?.reviews.total_reviews || 0} verified reviews.
-                          </p>
+                          <span className={`text-xs ${t.muted}`}>Last 6 months</span>
                         </div>
 
-                        <div className={`mt-6 grid grid-cols-3 divide-x border-t pt-4 text-center ${t.divide} ${t.border}`}>
-                          <div>
-                            <p className={`text-xs ${t.muted}`}>Staff Present</p>
-                            <p className={`mt-1 text-base font-bold tabular-nums ${t.heading}`}>
-                              {overview?.staff.present_today || 0}/{overview?.staff.total_staff || 0}
-                            </p>
+                        <div className="h-52 w-full">
+                          <ResponsiveContainer width="100%" height="100%">
+                            <AreaChart data={MONTHLY_SALES} margin={{ top: 8, right: 8, left: -20, bottom: 0 }}>
+                              <defs>
+                                <linearGradient id="monoRevArea" x1="0" y1="0" x2="0" y2="1">
+                                  <stop offset="0%" stopColor={chartPrimaryColor} stopOpacity={isDark ? 0.25 : 0.18} />
+                                  <stop offset="100%" stopColor={chartPrimaryColor} stopOpacity={0.01} />
+                                </linearGradient>
+                                <linearGradient id="monoProfArea" x1="0" y1="0" x2="0" y2="1">
+                                  <stop offset="0%" stopColor="#71717a" stopOpacity={0.22} />
+                                  <stop offset="100%" stopColor="#71717a" stopOpacity={0.01} />
+                                </linearGradient>
+                              </defs>
+                              <CartesianGrid strokeDasharray="2 4" stroke={chartGridColor} vertical={false} />
+                              <XAxis
+                                dataKey="month"
+                                stroke={chartAxisColor}
+                                fontSize={11}
+                                tickLine={false}
+                                axisLine={{ stroke: chartPrimaryColor, strokeOpacity: 0.35 }}
+                              />
+                              <YAxis stroke={chartAxisColor} fontSize={11} tickLine={false} axisLine={false} />
+                              <Tooltip
+                                cursor={{ stroke: chartPrimaryColor, strokeWidth: 1, strokeDasharray: '3 3' }}
+                                contentStyle={chartTooltipStyle}
+                                itemStyle={chartTooltipItemStyle}
+                                labelStyle={chartTooltipLabelStyle}
+                              />
+                              <Area
+                                type="linear"
+                                dataKey="revenue"
+                                name="Revenue (k)"
+                                stroke={chartPrimaryColor}
+                                strokeWidth={1.75}
+                                fillOpacity={1}
+                                fill="url(#monoRevArea)"
+                                activeDot={{ r: 4, fill: chartPrimaryColor, stroke: isDark ? '#000' : '#fff', strokeWidth: 2 }}
+                              />
+                              <Area
+                                type="linear"
+                                dataKey="profit"
+                                name="Profit (k)"
+                                stroke="#71717a"
+                                strokeWidth={1.5}
+                                fillOpacity={1}
+                                fill="url(#monoProfArea)"
+                                activeDot={{ r: 4, fill: '#71717a', stroke: isDark ? '#000' : '#fff', strokeWidth: 2 }}
+                              />
+                            </AreaChart>
+                          </ResponsiveContainer>
+                        </div>
+                      </div>
+
+                      {/* Right: Pure White Card ("Month Progress" with Concentric Rings) */}
+                      <div className={`xl:col-span-3 flex flex-col justify-between rounded-[24px] border p-5 ${t.card}`}>
+                        <div>
+                          <div className="flex items-center justify-between">
+                            <h3 className={`text-base font-semibold ${t.heading}`}>Month Progress</h3>
+                            <TrendingUp className={`h-4 w-4 ${t.heading}`} />
                           </div>
-                          <div>
-                            <p className={`text-xs ${t.muted}`}>On Leave</p>
-                            <p className={`mt-1 text-base font-bold tabular-nums ${t.amber}`}>
-                              {overview?.staff.on_leave_today || 0}
-                            </p>
+                          <p className={`mt-1 text-xs ${t.muted}`}>
+                            <span className={`font-bold ${t.heading}`}>+10.4%</span> vs last month
+                          </p>
+
+                          {/* Concentric Multi-Ring Progress Chart + Overview Legend */}
+                          <div className="mt-4 flex items-center justify-between gap-2">
+                            <div className="space-y-2 text-[11px]">
+                              <p className={`text-[10px] font-semibold uppercase tracking-wider ${t.subtle}`}>Overview</p>
+                              <div className={`flex items-center gap-1.5 ${t.heading}`}>
+                                <span className={`h-2 w-2 rounded-full ${isDark ? 'bg-white' : 'bg-black'}`} />
+                                <span>Target</span>
+                              </div>
+                              <div className={`flex items-center gap-1.5 ${t.muted}`}>
+                                <span className="h-2 w-2 rounded-full bg-zinc-500" />
+                                <span>Margin {overview?.orders.margin_pct || 28}%</span>
+                              </div>
+                              <div className={`flex items-center gap-1.5 ${t.subtle}`}>
+                                <span className="h-2 w-2 rounded-full bg-zinc-300" />
+                                <span>{overview?.products.avg_rating || 4.85} ★</span>
+                              </div>
+                            </div>
+
+                            <div className="relative flex h-28 w-28 shrink-0 items-center justify-center">
+                              <svg viewBox="0 0 120 120" className="h-full w-full -rotate-90">
+                                {/* Outer ring */}
+                                <circle cx="60" cy="60" r="50" fill="none" stroke={isDark ? 'rgba(255,255,255,0.1)' : '#e4e4e7'} strokeWidth="6" />
+                                <circle
+                                  cx="60"
+                                  cy="60"
+                                  r="50"
+                                  fill="none"
+                                  stroke={chartPrimaryColor}
+                                  strokeWidth="6"
+                                  strokeLinecap="round"
+                                  strokeDasharray={314.16}
+                                  strokeDashoffset={314.16 * (1 - targetProgress / 100)}
+                                />
+                                {/* Middle ring */}
+                                <circle cx="60" cy="60" r="39" fill="none" stroke={isDark ? 'rgba(255,255,255,0.08)' : '#f4f4f5'} strokeWidth="6" />
+                                <circle
+                                  cx="60"
+                                  cy="60"
+                                  r="39"
+                                  fill="none"
+                                  stroke="#71717a"
+                                  strokeWidth="6"
+                                  strokeLinecap="round"
+                                  strokeDasharray={245.04}
+                                  strokeDashoffset={245.04 * 0.32}
+                                />
+                                {/* Inner ring */}
+                                <circle cx="60" cy="60" r="28" fill="none" stroke={isDark ? 'rgba(255,255,255,0.06)' : '#f4f4f5'} strokeWidth="6" />
+                                <circle
+                                  cx="60"
+                                  cy="60"
+                                  r="28"
+                                  fill="none"
+                                  stroke={isDark ? '#52525b' : '#a1a1aa'}
+                                  strokeWidth="6"
+                                  strokeLinecap="round"
+                                  strokeDasharray={175.93}
+                                  strokeDashoffset={175.93 * 0.15}
+                                />
+                              </svg>
+                              <span className={`absolute text-sm font-bold tabular-nums ${t.heading}`}>
+                                {Math.round(targetProgress)}%
+                              </span>
+                            </div>
                           </div>
-                          <div>
-                            <p className={`text-xs ${t.muted}`}>Stock Units</p>
-                            <p className={`mt-1 text-base font-bold tabular-nums ${t.heading}`}>
-                              {overview?.products.total_stock || 0}
-                            </p>
-                          </div>
+                        </div>
+
+                        {/* Bottom Action Row matching reference */}
+                        <div className="mt-4 flex items-center gap-2">
+                          <button
+                            onClick={() => {
+                              refreshAll();
+                              notify('Refreshed dashboard metrics');
+                            }}
+                            className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full transition ${t.primaryBtn}`}
+                            title="Refresh"
+                          >
+                            <RefreshCw className="h-3.5 w-3.5" />
+                          </button>
+                          <button
+                            onClick={syncStoreData}
+                            disabled={syncingStore}
+                            className={`flex-1 rounded-full border py-2 text-xs font-medium transition disabled:opacity-50 ${t.outlineBtn}`}
+                          >
+                            {syncingStore ? 'Syncing...' : 'Sync Store Report'}
+                          </button>
                         </div>
                       </div>
                     </div>
@@ -1041,7 +1145,7 @@ export default function App() {
                               },
                             },
                             {
-                              label: '3-Day Top 3 IG/FB Posts',
+                              label: '3-Day IG/FB Carousels',
                               sub: `${overview?.marketing.pending_campaigns || 0} campaigns to publish`,
                               action: () => setTab('marketing'),
                             },
@@ -1241,9 +1345,9 @@ export default function App() {
                   <div className="space-y-5">
                     <div className={`flex flex-wrap items-center justify-between gap-4 rounded-2xl border p-5 ${t.card}`}>
                       <div>
-                        <h3 className={`text-base font-semibold ${t.heading}`}>3-Day Top 3 AI Marketing</h3>
+                        <h3 className={`text-base font-semibold ${t.heading}`}>3-Day AI Carousel Marketing (8 Slides)</h3>
                         <p className={`text-xs ${t.muted}`}>
-                          Save the 3 product images & copy caption with verified reviews for Instagram or Facebook carousel upload.
+                          Save 8 same-theme product images &amp; copy caption with verified reviews for Instagram or Facebook carousel upload — products never repeat across posts.
                         </p>
                       </div>
                       <button
@@ -1255,7 +1359,9 @@ export default function App() {
                     </div>
 
                     <div className="grid gap-5 lg:grid-cols-2">
-                      {campaigns.map((c) => (
+                      {campaigns
+                        .filter((c) => c.status !== 'published')
+                        .map((c) => (
                         <div
                           key={c.id}
                           className={`flex flex-col justify-between rounded-2xl border p-5 space-y-4 ${t.card}`}
@@ -1273,7 +1379,7 @@ export default function App() {
                               </span>
                             </div>
 
-                            <div className="grid grid-cols-3 gap-2.5">
+                            <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
                               {(c.top_products_json || []).map((tp, idx) => (
                                 <div
                                   key={tp.name}
@@ -1317,7 +1423,7 @@ export default function App() {
                               onClick={() => saveAllCampaignImages(c)}
                               className={`inline-flex items-center justify-center gap-1.5 rounded-lg border px-3.5 py-2 text-xs font-medium ${t.outlineBtn}`}
                             >
-                              <Download className="h-3.5 w-3.5" /> Save 3 Images
+                              <Download className="h-3.5 w-3.5" /> Save {(c.top_products_json || []).length} Images
                             </button>
                             <button
                               onClick={() => copyCampaign(c)}
@@ -1342,6 +1448,32 @@ export default function App() {
                         </div>
                       ))}
                     </div>
+
+                    {campaigns.some((c) => c.status === 'published') && (
+                      <div className={`rounded-2xl border p-4 ${t.card}`}>
+                        <p className={`mb-2.5 text-xs font-semibold uppercase tracking-wider ${t.muted}`}>
+                          Published History
+                        </p>
+                        <div className={`divide-y ${t.divideSoft}`}>
+                          {campaigns
+                            .filter((c) => c.status === 'published')
+                            .map((c) => (
+                              <div key={c.id} className="flex items-center justify-between py-2 text-xs">
+                                <span className={`font-medium ${t.heading}`}>{c.title}</span>
+                                <span className={`tabular-nums ${t.muted}`}>
+                                  {c.published_at
+                                    ? new Date(c.published_at).toLocaleDateString('en-PK', {
+                                        year: 'numeric',
+                                        month: 'short',
+                                        day: 'numeric',
+                                      })
+                                    : c.scheduled_for}
+                                </span>
+                              </div>
+                            ))}
+                        </div>
+                      </div>
+                    )}
                   </div>
                 )}
 
@@ -1405,10 +1537,18 @@ export default function App() {
                             className={`rounded-lg border px-3 py-2 text-xs outline-none focus:border-zinc-500 ${t.input}`}
                           >
                             <option value="All">All Months</option>
-                            <option value="12">December</option>
-                            <option value="11">November</option>
-                            <option value="10">October</option>
+                            <option value="01">January</option>
+                            <option value="02">February</option>
+                            <option value="03">March</option>
+                            <option value="04">April</option>
+                            <option value="05">May</option>
+                            <option value="06">June</option>
+                            <option value="07">July</option>
+                            <option value="08">August</option>
                             <option value="09">September</option>
+                            <option value="10">October</option>
+                            <option value="11">November</option>
+                            <option value="12">December</option>
                           </select>
 
                           <select

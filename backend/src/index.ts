@@ -508,17 +508,69 @@ app.get('/api/marketing/campaigns', async (_req, res) => {
 
 app.post('/api/marketing/generate', async (_req, res) => {
   try {
-    const { rows: top3Raw } = await query<{
+    const CAROUSEL_SIZE = 8;
+
+    // Collect all previously featured product IDs & names so no product ever repeats
+    const existingRes = await query<{ top_products_json: Array<{ id?: number; name?: string }> }>(
+      'SELECT top_products_json FROM marketing_campaigns'
+    );
+    const usedIds = new Set<number>();
+    const usedNames = new Set<string>();
+    for (const row of existingRes.rows) {
+      const items = Array.isArray(row.top_products_json) ? row.top_products_json : [];
+      for (const item of items) {
+        if (typeof item?.id === 'number') usedIds.add(item.id);
+        if (typeof item?.name === 'string' && item.name.trim()) {
+          usedNames.add(item.name.trim().toLowerCase());
+        }
+      }
+    }
+
+    const { rows: allCandidates } = await query<{
       id: number;
       name: string;
+      category: string;
       rating: number;
       price_pkr: number;
       tagline: string;
       image_url: string;
-    }>('SELECT id, name, rating, price_pkr, tagline, image_url FROM products WHERE stock > 0 ORDER BY rating DESC, review_count DESC LIMIT 3');
+    }>('SELECT id, name, category, rating, price_pkr, tagline, image_url FROM products WHERE stock > 0 ORDER BY rating DESC, review_count DESC, id ASC');
 
-    const top3 = await Promise.all(
-      top3Raw.map(async (p) => {
+    const freshProducts = allCandidates.filter(
+      (p) => !usedIds.has(p.id) && !usedNames.has(p.name.trim().toLowerCase())
+    );
+
+    if (freshProducts.length === 0) {
+      return res.status(409).json({
+        error: 'All in-stock products have already been featured in previous marketing posts. Add new products to generate another unique carousel.',
+      });
+    }
+
+    // Group fresh products by category so all 8 slides share the same theme
+    const byCategory = new Map<string, typeof freshProducts>();
+    for (const p of freshProducts) {
+      const cat = (p.category || 'General').trim();
+      if (!byCategory.has(cat)) byCategory.set(cat, []);
+      byCategory.get(cat)!.push(p);
+    }
+
+    // Prefer a category with at least CAROUSEL_SIZE fresh products (highest avg rating first);
+    // otherwise pick the largest available category so all slides stay on one theme.
+    const rankedCategories = Array.from(byCategory.entries()).sort((a, b) => {
+      const aFull = a[1].length >= CAROUSEL_SIZE ? 1 : 0;
+      const bFull = b[1].length >= CAROUSEL_SIZE ? 1 : 0;
+      if (aFull !== bFull) return bFull - aFull;
+      if (a[1].length !== b[1].length) return b[1].length - a[1].length;
+      const aAvg = a[1].reduce((s, x) => s + Number(x.rating || 0), 0) / a[1].length;
+      const bAvg = b[1].reduce((s, x) => s + Number(x.rating || 0), 0) / b[1].length;
+      return bAvg - aAvg;
+    });
+
+    const [themeCategory, themeProducts] = rankedCategories[0];
+    const pickedRaw = themeProducts.slice(0, CAROUSEL_SIZE);
+
+    const carouselItems = await Promise.all(
+      pickedRaw.map(async (p) => {
         const revRes = await query<{ customer_name: string; comment: string }>(
           'SELECT customer_name, comment FROM reviews WHERE product_id = $1 ORDER BY rating DESC, created_at DESC LIMIT 1',
           [p.id]
@@ -531,11 +583,11 @@ app.post('/api/marketing/generate', async (_req, res) => {
       })
     );
 
-    const copy = await generateMarketingCampaignCopy(top3);
+    const copy = await generateMarketingCampaignCopy(carouselItems);
     const inserted = await query(
       `INSERT INTO marketing_campaigns (title, platform, top_products_json, caption, hashtags, status, scheduled_for)
-       VALUES ($1,'Instagram & Facebook',$2,$3,$4,'pending_approval','3-Day Auto Cycle') RETURNING *`,
-      [copy.title, JSON.stringify(top3), copy.caption, copy.hashtags]
+       VALUES ($1,'Instagram & Facebook Carousel',$2,$3,$4,'pending_approval','3-Day Auto Cycle') RETURNING *`,
+      [copy.title, JSON.stringify(carouselItems), copy.caption, copy.hashtags]
     );
     res.json({ ok: true, campaign: inserted.rows[0], modelUsed: copy.modelUsed });
   } catch (err) {

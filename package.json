@@ -4,9 +4,9 @@
   "private": true,
   "description": "NEON KarobarOS — Karobar, Redefined (AWSome Build Hackathon 1.0)",
   "scripts": {
-    "install:all": "npm --prefix backend install && npm --prefix apps/admin install && npm --prefix external/asaan-karobar/e-commerce install && npm --prefix external/asaan-karobar/tcs install && npm --prefix apps/attendance install && npm --prefix apps/hiring install",
-    "build": "npm --prefix backend run build && npm --prefix apps/admin run build && npm --prefix external/asaan-karobar/e-commerce run build && npm --prefix external/asaan-karobar/tcs run build && npm --prefix apps/attendance run build && npm --prefix apps/hiring run build",
-    "dev": "concurrently -n API,ADMIN,STORE,TCS,STAFF,HIRING -c cyan,blue,green,yellow,magenta,white \"npm --prefix backend run dev\" \"npm --prefix apps/admin run dev\" \"npm --prefix external/asaan-karobar/e-commerce run dev\" \"npm --prefix external/asaan-karobar/tcs run dev\" \"npm --prefix apps/attendance run dev\" \"npm --prefix apps/hiring run dev\"",
+    "install:all": "npm --prefix backend install && npm --prefix apps/admin install && npm --prefix external/asaan-karobar/e-commerce install && npm --prefix external/asaan-karobar/tcs install",
+    "build": "npm --prefix backend run build && npm --prefix apps/admin run build && npm --prefix external/asaan-karobar/e-commerce run build && npm --prefix external/asaan-karobar/tcs run build",
+    "dev": "concurrently -n API,ADMIN,STORE,TCS,STAFF,HIRING -c cyan,blue,green,yellow,magenta,white \"npm --prefix backend run dev\" \"npm --prefix apps/admin run dev\" \"npm --prefix external/asaan-karobar/e-commerce run dev\" \"npm --prefix external/asaan-karobar/tcs run dev\" \"powershell -ExecutionPolicy Bypass -File external/asaan-karobar/karobar-attendance/start.ps1 -Port 3003\" \"powershell -ExecutionPolicy Bypass -File external/asaan-karobar/karobar-hiring/start.ps1 -Port 3004\"",
     "start:backend": "npm --prefix backend run start"
   },
   "devDependencies": {
