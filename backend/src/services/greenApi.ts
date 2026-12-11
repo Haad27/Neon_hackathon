@@ -554,16 +554,6 @@ async function processSingleNotification(): Promise<boolean> {
         const mediaResp = await fetch(downloadUrl);
         if (mediaResp.ok) {
           const buf = Buffer.from(await mediaResp.arrayBuffer());
-          const stored = await saveUploadedFile(
-            buf,
-            fileName,
-            isAudioMsg ? 'VM' : 'CVs',
-            cleanMimeType || (isAudioMsg ? 'audio/ogg' : undefined)
-          );
-          mediaUrl = stored.url;
-          console.log(
-            `[Storage] Uploaded WhatsApp ${isAudioMsg ? 'voice note' : 'document'} to ${stored.storageProvider}: ${stored.key}`
-          );
 
           if (isAudioMsg) {
             messageType = 'audio';
@@ -576,9 +566,25 @@ async function processSingleNotification(): Promise<boolean> {
             documentText = buf.toString('utf8').replace(/[^\x20-\x7E\n]/g, ' ').slice(0, 2500);
             rawText = rawText || `[Document: ${fileName}]`;
           }
+
+          // Persist to storage in its own try/catch so S3/storage errors never block Gemini audio/CV processing
+          try {
+            const stored = await saveUploadedFile(
+              buf,
+              fileName,
+              isAudioMsg ? 'VM' : 'CVs',
+              cleanMimeType || (isAudioMsg ? 'audio/ogg' : undefined)
+            );
+            mediaUrl = stored.url;
+            console.log(
+              `[Storage] Uploaded WhatsApp ${isAudioMsg ? 'voice note' : 'document'} to ${stored.storageProvider}: ${stored.key}`
+            );
+          } catch (storageErr) {
+            console.error('[Storage] Upload failed (continuing with in-memory buffer):', storageErr);
+          }
         }
       } catch (err) {
-        console.error('[WhatsApp] Media download/storage failed:', err);
+        console.error('[WhatsApp] Media download failed:', err);
       }
     }
 
@@ -711,11 +717,21 @@ async function processSingleNotification(): Promise<boolean> {
       finalReply = [finalReply, '', formatHiringStatusLine(replyLang, evalResult.score)].join('\n');
     }
 
-    // Send reply immediately to WhatsApp group without waiting for admin approval
-    const sendResult = await sendWhatsAppMessage(chatId, finalReply);
-    console.log(
-      `[WhatsApp] Auto-replied in ${Date.now() - startedAt}ms (intent=${analysis.intent}, lang=${replyLang}, model=${analysis.modelUsed}, sent=${sendResult.sent}) to ${chatId}`
-    );
+    const isManagerEscalation = analysis.intent === 'MANAGER_ESCALATION';
+
+    // Only queue for admin when customer explicitly requests a manager/human; auto-reply to everything else
+    let messageStatus: 'pending' | 'sent' | 'failed' = 'pending';
+    if (isManagerEscalation) {
+      console.log(
+        `[WhatsApp] Escalated to admin queue in ${Date.now() - startedAt}ms (intent=${analysis.intent}, lang=${replyLang}, model=${analysis.modelUsed}) from ${chatId}`
+      );
+    } else {
+      const sendResult = await sendWhatsAppMessage(chatId, finalReply);
+      messageStatus = sendResult.sent ? 'sent' : 'failed';
+      console.log(
+        `[WhatsApp] Auto-replied in ${Date.now() - startedAt}ms (intent=${analysis.intent}, lang=${replyLang}, model=${analysis.modelUsed}, sent=${sendResult.sent}) to ${chatId}`
+      );
+    }
 
     await query(
       `INSERT INTO whatsapp_messages (chat_id, sender_name, direction, message_type, raw_text, transcript, media_url, detected_intent, ai_draft_reply, status)
@@ -729,7 +745,7 @@ async function processSingleNotification(): Promise<boolean> {
         mediaUrl || null,
         analysis.intent,
         finalReply,
-        sendResult.sent ? 'sent' : 'failed',
+        messageStatus,
       ]
     );
 

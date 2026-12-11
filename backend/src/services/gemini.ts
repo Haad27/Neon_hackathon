@@ -71,7 +71,7 @@ export interface PendingOrderContext {
 
 export interface WhatsAppAnalysis {
   transcript?: string;
-  intent: 'ORDER_INQUIRY' | 'PLACE_ORDER' | 'ORDER_CANCEL' | 'SUPPORT' | 'HIRING' | 'HIRING_NO_CV';
+  intent: 'ORDER_INQUIRY' | 'PLACE_ORDER' | 'ORDER_CANCEL' | 'SUPPORT' | 'HIRING' | 'HIRING_NO_CV' | 'MANAGER_ESCALATION';
   replyLanguage: ReplyLanguage;
   explicitLanguagePreference?: ReplyLanguage;
   replyDraft: string;
@@ -317,9 +317,10 @@ LANGUAGE RULES (STRICT — HIGHEST PRIORITY):
   • If the user asks you to reply/answer/speak in Urdu (e.g. "reply in Urdu", "answer in Urdu", "Urdu mein jawab do", "اردو میں بتائیں") -> reply in natural Urdu script (اردو) (replyLanguage = "urdu", explicitLanguagePreference = "urdu").
   • If the user asks you to reply/answer/speak in Roman Urdu -> reply in natural Roman Urdu (replyLanguage = "roman_urdu", explicitLanguagePreference = "roman_urdu").
 - Priority 2 — VOICE MESSAGE (VM) LANGUAGE DETECTION (when "Has voice note: YES"):
-  • Listen carefully to the spoken language in the attached audio.
+  • Listen carefully to the spoken language in the attached audio (it may be English, Urdu, or a mix of Urdu and English).
   • If the voice message is spoken in English -> transcribe in English and reply FULLY in English (replyLanguage = "english").
-  • If the voice message is spoken in Urdu -> transcribe in Urdu script (اردو) and reply in natural Urdu script (اردو) (replyLanguage = "urdu").
+  • If the voice message is spoken purely in Urdu -> transcribe in Urdu script (اردو) and reply in natural Urdu script (اردو) (replyLanguage = "urdu").
+  • If the voice message is spoken in a mix of Urdu and English -> transcribe naturally (Roman Urdu / mixed) and reply in natural Roman Urdu / Urdu+English mix (replyLanguage = "roman_urdu").
   • If the voice message is unclear, noisy, or ambiguous -> DEFAULT to FULLY English (replyLanguage = "english").
   • If the speaker in the voice message explicitly requests a specific reply language (e.g. speaking Urdu but asking for English, or speaking English but asking for Urdu), Priority 1 overrides the spoken language.
 - Priority 3 — TEXT MESSAGE LANGUAGE DETECTION (when "Has voice note: NO"):
@@ -349,6 +350,7 @@ CUSTOMER INTENTS:
    - If any required detail is missing, keep "replyDraft" brief and ask ONLY for the missing details, noting they can reply "cancel" to exit.
 5. Cancel/Exit an order ("ORDER_CANCEL") -> briefly confirm the order was cancelled.
 6. Complaints / tracking / returns / general questions ("SUPPORT") -> give a direct, professional, helpful answer.
+7. Explicit Manager / Human Request ("MANAGER_ESCALATION") -> ONLY when the user explicitly asks to speak to a manager, owner, admin, or human (e.g. "manager se baat karni hai", "talk to a manager", "speak to human/admin"). Draft a brief, polite reply letting them know a manager will assist them shortly.
 
 WHATSAPP FORMATTING:
 - Short, clean, scannable lines. Use "• " for bullets and *bold* for product names/labels. Format prices as "PKR 184,999".
@@ -370,7 +372,7 @@ Return ONLY valid JSON (no markdown fences):
   "transcript": "clean transcript if voice note was attached, else null",
   "replyLanguage": "english | urdu | roman_urdu",
   "explicitLanguagePreference": "english | urdu | roman_urdu | null",
-  "intent": "PLACE_ORDER | ORDER_CANCEL | ORDER_INQUIRY | SUPPORT | HIRING | HIRING_NO_CV",
+  "intent": "PLACE_ORDER | ORDER_CANCEL | ORDER_INQUIRY | SUPPORT | HIRING | HIRING_NO_CV | MANAGER_ESCALATION",
   "replyDraft": "...",
   "extractedProductSlug": "exact slug or null",
   "extractedQuantity": 1,

@@ -25,7 +25,7 @@ export async function seedDatabaseIfEmpty(): Promise<void> {
       detected_intent: 'ORDER_INQUIRY',
       ai_draft_reply:
         'Wa Alaikum Assalam Ahmed! NEON Quest 4 Pro VR is PKR 184,999 (18 in stock) and Ray-Ban NEON AI Glasses are PKR 98,500 (27 in stock). TCS Express delivery to Lahore is PKR 250 (next-day). Would you like me to book this order for you?',
-      status: 'pending_approval',
+      status: 'sent',
     },
     {
       chat_id: 'neon-group',
@@ -37,7 +37,7 @@ export async function seedDatabaseIfEmpty(): Promise<void> {
       detected_intent: 'SUPPORT',
       ai_draft_reply:
         'Fatima, your order NEON-9042 (Ray-Ban NEON AI Glasses) is currently Out for Delivery in Lahore via TCS Tracking ID TCS-7849202. Expected arrival is today before 6:00 PM PKT!',
-      status: 'pending_approval',
+      status: 'sent',
     },
     {
       chat_id: 'neon-group',
@@ -49,7 +49,7 @@ export async function seedDatabaseIfEmpty(): Promise<void> {
       detected_intent: 'ORDER_INQUIRY',
       ai_draft_reply:
         'Hi Zara! Yes, MacBook Air 15" M4 Midnight is in stock (19 units) for PKR 429,000. TCS Express delivery to Islamabad is PKR 350 with 1–2 day arrival.',
-      status: 'pending_approval',
+      status: 'sent',
     },
     {
       chat_id: 'neon-group',
@@ -61,7 +61,7 @@ export async function seedDatabaseIfEmpty(): Promise<void> {
       detected_intent: 'HIRING_NO_CV',
       ai_draft_reply:
         'Wa Alaikum Assalam Bilal! We have openings in AI Operations & TCS Logistics. Please share your PDF CV or a brief summary of your experience right here so our Careers portal can evaluate your profile.',
-      status: 'pending_approval',
+      status: 'sent',
     },
     {
       chat_id: 'neon-group',
@@ -189,7 +189,7 @@ export async function seedDatabaseIfEmpty(): Promise<void> {
         .map((p, idx) => `${idx + 1}. ${p.name} (${p.rating.toFixed(2)}★)`)
         .join(' ')}. Order online or via WhatsApp with fast TCS Express delivery nationwide.`,
       hashtags: '#NEONStore #StationeryPakistan #DeskEssentials #KarobarRedefined #TCSExpress',
-      status: 'pending_approval',
+      status: 'sent',
       scheduled_for: 'Every 3 Days (Auto Cycle)',
       published: false,
     },
@@ -201,7 +201,7 @@ export async function seedDatabaseIfEmpty(): Promise<void> {
         .map((p) => p.name)
         .join(', ')} — all in stock with live TCS Express tracking.`,
       hashtags: '#NEONStationery #EngineeringPads #StudyEssentials #NEONStore',
-      status: 'pending_approval',
+      status: 'sent',
       scheduled_for: 'Scheduled Next Cycle',
       published: false,
     },

@@ -361,7 +361,9 @@ app.get('/api/whatsapp/status', async (_req, res) => {
 
 app.get('/api/whatsapp/messages', async (_req, res) => {
   try {
-    const { rows } = await query('SELECT * FROM whatsapp_messages ORDER BY created_at DESC LIMIT 50');
+    const { rows } = await query(
+      "SELECT * FROM whatsapp_messages WHERE detected_intent = 'MANAGER_ESCALATION' ORDER BY created_at DESC LIMIT 50"
+    );
     res.json({ messages: rows, greenApi: getGreenApiStatus() });
   } catch {
     res.status(500).json({ error: 'Failed to load WhatsApp messages' });
