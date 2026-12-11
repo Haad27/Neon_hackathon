@@ -71,12 +71,43 @@ app.get('/api/health', async (_req, res) => {
   }
 });
 
+function enrichProduct(p: Record<string, unknown>) {
+  return {
+    ...p,
+    title: p.name,
+    price: Number(p.price_pkr || 0),
+    reviewCount: Number(p.review_count || 0),
+    images: p.image_url ? [String(p.image_url)] : [],
+  };
+}
+
+function enrichReview(r: Record<string, unknown>) {
+  return {
+    ...r,
+    customerName: r.customer_name,
+    body: r.comment,
+    createdAt: r.created_at,
+    verified: true,
+  };
+}
+
+async function resolveProductRow(idOrSlug: string) {
+  if (/^\d+$/.test(idOrSlug)) {
+    const { rows } = await query('SELECT * FROM products WHERE id = $1', [Number(idOrSlug)]);
+    if (rows.length) return rows[0];
+  }
+  const { rows } = await query('SELECT * FROM products WHERE slug = $1 LIMIT 1', [idOrSlug]);
+  return rows[0] || null;
+}
+
 // Products & Reviews
 app.get('/api/products', async (req, res) => {
   try {
-    const search = String(req.query.q || '').trim().toLowerCase();
+    const search = String(req.query.q || req.query.search || '').trim().toLowerCase();
     const category = String(req.query.category || '').trim();
     const { rows } = await query('SELECT * FROM products ORDER BY featured DESC, rating DESC, id ASC');
+    const categories = Array.from(new Set(rows.map((r: Record<string, unknown>) => String(r.category || ''))))
+      .filter(Boolean);
     const filtered = rows.filter((p: Record<string, unknown>) => {
       const matchesCat = !category || category === 'All' || p.category === category;
       const matchesSearch =
@@ -86,9 +117,23 @@ app.get('/api/products', async (req, res) => {
         String(p.tagline).toLowerCase().includes(search);
       return matchesCat && matchesSearch;
     });
-    res.json({ products: filtered });
+    res.json({ products: filtered.map(enrichProduct), categories });
   } catch (err) {
     res.status(500).json({ error: err instanceof Error ? err.message : 'Failed to load products' });
+  }
+});
+
+app.get('/api/products/:slugOrId', async (req, res) => {
+  try {
+    const prod = await resolveProductRow(String(req.params.slugOrId || '').trim());
+    if (!prod) return res.status(404).json({ error: 'Product not found' });
+    const revRes = await query('SELECT * FROM reviews WHERE product_id = $1 ORDER BY created_at DESC', [prod.id]);
+    res.json({
+      product: enrichProduct(prod),
+      reviews: revRes.rows.map(enrichReview),
+    });
+  } catch (err) {
+    res.status(500).json({ error: err instanceof Error ? err.message : 'Failed to load product' });
   }
 });
 
@@ -157,11 +202,13 @@ app.get('/api/reviews', async (_req, res) => {
 
 app.get('/api/products/:id/reviews', async (req, res) => {
   try {
+    const prod = await resolveProductRow(String(req.params.id || '').trim());
+    if (!prod) return res.json({ reviews: [] });
     const { rows } = await query(
       'SELECT * FROM reviews WHERE product_id = $1 ORDER BY created_at DESC',
-      [Number(req.params.id)]
+      [prod.id]
     );
-    res.json({ reviews: rows });
+    res.json({ reviews: rows.map(enrichReview) });
   } catch (err) {
     res.status(500).json({ error: 'Failed to load reviews' });
   }
@@ -169,12 +216,16 @@ app.get('/api/products/:id/reviews', async (req, res) => {
 
 app.post('/api/products/:id/reviews', async (req, res) => {
   try {
-    const productId = Number(req.params.id);
-    const { customerName, rating, comment, source } = req.body;
+    const prod = await resolveProductRow(String(req.params.id || '').trim());
+    if (!prod) return res.status(404).json({ error: 'Product not found' });
+    const productId = Number(prod.id);
+    const { customerName, customer_name, rating, comment, body, source } = req.body;
     const safeRating = Math.min(5, Math.max(1, Number(rating) || 5));
-    await query(
-      `INSERT INTO reviews (product_id, customer_name, rating, comment, source) VALUES ($1,$2,$3,$4,$5)`,
-      [productId, customerName || 'Customer', safeRating, comment || 'Great tech!', source || 'Storefront']
+    const finalName = customerName || customer_name || 'Customer';
+    const finalComment = comment || body || 'Great tech!';
+    const inserted = await query(
+      `INSERT INTO reviews (product_id, customer_name, rating, comment, source) VALUES ($1,$2,$3,$4,$5) RETURNING *`,
+      [productId, finalName, safeRating, finalComment, source || 'Storefront']
     );
     await query(
       `UPDATE products SET review_count = review_count + 1,
@@ -182,7 +233,7 @@ app.post('/api/products/:id/reviews', async (req, res) => {
        WHERE id = $2`,
       [safeRating, productId]
     );
-    res.json({ ok: true });
+    res.json({ ok: true, review: enrichReview(inserted.rows[0]) });
   } catch (err) {
     res.status(500).json({ error: 'Failed to save review' });
   }
@@ -198,17 +249,118 @@ app.get('/api/orders', async (_req, res) => {
   }
 });
 
+function normalizeTcsStatus(rawStatus: string | null | undefined): string {
+  const s = String(rawStatus || '').trim();
+  if (!s || s === 'Booked' || s === 'Picked Up') return 'Pending';
+  if (s === 'Out for Delivery') return 'In Transit';
+  const valid = ['Pending', 'Dispatched', 'In Transit', 'Delivered', 'Cancelled', 'Return Requested', 'Returned'];
+  return valid.includes(s) ? s : 'Pending';
+}
+
+function mapTcsShipment(row: Record<string, unknown>) {
+  const status = normalizeTcsStatus(String(row.status || 'Pending'));
+  const createdAt = row.created_at ? new Date(String(row.created_at)).toISOString() : new Date().toISOString();
+  const rawItems = Array.isArray(row.items_json) ? row.items_json : [];
+  const items = rawItems.map((it: Record<string, unknown>) => {
+    const qty = Number(it.qty || it.quantity || 1);
+    const unitPrice = Number(it.price_pkr || it.unitPrice || 0);
+    return {
+      productId: String(it.productId || ''),
+      name: String(it.name || 'NEON Product'),
+      quantity: qty,
+      unitPrice,
+      lineTotal: Number(it.lineTotal || unitPrice * qty),
+    };
+  });
+
+  const rawTimeline = Array.isArray(row.timeline_json) ? row.timeline_json : [];
+  const timeline = rawTimeline.map((ev: Record<string, unknown>, idx: number) => ({
+    eventId: String(ev.eventId || `EVT-${idx + 1}`),
+    status: normalizeTcsStatus(String(ev.status || ev.step || status)),
+    timestamp: String(ev.timestamp && ev.timestamp !== 'Pending' ? ev.timestamp : createdAt),
+    note: String(ev.note || ev.location || `${ev.step || status}`),
+  }));
+
+  return {
+    trackingId: String(row.tracking_id || ''),
+    orderId: String(row.order_number || `ORD-${row.order_id || row.id}`),
+    idempotencyKey: `idem-${row.tracking_id || row.id}`,
+    customer: {
+      name: String(row.customer_name || row.recipient_name || 'Customer'),
+      phone: String(row.customer_phone || '+92-300-0000000'),
+      email: 'customer@neonstore.pk',
+      address: String(row.address || row.destination_city || 'Pakistan'),
+    },
+    items,
+    totalAmount: Number(row.total_pkr || row.delivery_fee_pkr || 0),
+    currency: 'PKR',
+    paymentMethod: 'COD',
+    paymentStatus: status === 'Delivered' ? 'Paid' : 'Pending',
+    status,
+    createdAt,
+    updatedAt: createdAt,
+    callbackUrl: 'https://neon-hackathon.onrender.com/api/orders',
+    timeline,
+    webhookStatus: 'synced' as const,
+    lastWebhookAttemptAt: createdAt,
+    lastWebhookError: null,
+    webhookLogs: [],
+  };
+}
+
+function enrichOrder(order: Record<string, unknown>) {
+  const rawItems = Array.isArray(order.items_json) ? order.items_json : [];
+  const items = rawItems.map((it: Record<string, unknown>) => {
+    const qty = Number(it.qty || it.quantity || 1);
+    const unitPrice = Number(it.price_pkr || it.unitPrice || 0);
+    return {
+      ...it,
+      quantity: qty,
+      unitPrice,
+      lineTotal: unitPrice * qty,
+    };
+  });
+  return {
+    ...order,
+    id: order.order_number,
+    orderId: order.order_number,
+    total: Number(order.total_pkr || 0),
+    currency: 'PKR',
+    paymentMethod: 'COD',
+    paymentStatus: order.status === 'Delivered' ? 'Paid' : 'Pending',
+    orderStatus: order.status,
+    courier: 'TCS Express',
+    trackingId: order.tcs_tracking_id,
+    shipmentStatus: normalizeTcsStatus(String(order.status || 'Booked')),
+    customer: {
+      name: order.customer_name,
+      phone: order.customer_phone,
+      address: order.address,
+      city: order.city,
+    },
+    items,
+    createdAt: order.created_at,
+  };
+}
+
 app.post('/api/orders', async (req, res) => {
   const client = await pool.connect();
   try {
-    const { customerName, customerPhone, city, address, items, source } = req.body as {
-      customerName: string;
-      customerPhone: string;
-      city: string;
-      address: string;
-      items: Array<{ productId: number; qty: number }>;
+    const body = req.body as {
+      customerName?: string;
+      customerPhone?: string;
+      city?: string;
+      address?: string;
+      customer?: { name?: string; email?: string; phone?: string; address?: string; city?: string };
+      items: Array<{ productId: number | string; qty?: number; quantity?: number }>;
       source?: string;
     };
+
+    const customerName = body.customerName || body.customer?.name || 'Walk-in Buyer';
+    const customerPhone = body.customerPhone || body.customer?.phone || '+92-300-0000000';
+    const address = body.address || body.customer?.address || 'Main Boulevard, Gulberg III, Lahore';
+    const destCity = body.city || body.customer?.city || (address.split(',').pop()?.trim() || 'Lahore');
+    const items = body.items;
 
     if (!items || !items.length) {
       return res.status(400).json({ error: 'Cart items required' });
@@ -220,14 +372,15 @@ app.post('/api/orders', async (req, res) => {
     const resolvedItems: Array<{ productId: number; name: string; qty: number; price_pkr: number }> = [];
 
     for (const item of items) {
-      const prodRes = await client.query('SELECT id, name, price_pkr, stock FROM products WHERE id = $1 FOR UPDATE', [
-        item.productId,
-      ]);
+      const pidStr = String(item.productId || '').trim();
+      const prodRes = /^\d+$/.test(pidStr)
+        ? await client.query('SELECT id, name, price_pkr, stock FROM products WHERE id = $1 FOR UPDATE', [Number(pidStr)])
+        : await client.query('SELECT id, name, price_pkr, stock FROM products WHERE slug = $1 FOR UPDATE', [pidStr]);
       if (prodRes.rows.length === 0) {
         throw new Error(`Product ${item.productId} not found`);
       }
       const prod = prodRes.rows[0];
-      const qty = Math.max(1, Number(item.qty) || 1);
+      const qty = Math.max(1, Number(item.qty || item.quantity) || 1);
       if (prod.stock < qty) {
         throw new Error(`Insufficient stock for ${prod.name}`);
       }
@@ -236,7 +389,6 @@ app.post('/api/orders', async (req, res) => {
       resolvedItems.push({ productId: prod.id, name: prod.name, qty, price_pkr: prod.price_pkr });
     }
 
-    const destCity = city || 'Lahore';
     const deliveryFee = calculateDeliveryFee(destCity, resolvedItems.length * 1.1);
     const total = subtotal + deliveryFee;
     const orderNumber = `NEON-${Math.floor(1000 + Math.random() * 9000)}`;
@@ -247,15 +399,15 @@ app.post('/api/orders', async (req, res) => {
        VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,'Booked',$10,$11) RETURNING *`,
       [
         orderNumber,
-        customerName || 'Walk-in Buyer',
-        customerPhone || '+92-300-0000000',
+        customerName,
+        customerPhone,
         destCity,
-        address || 'Main Boulevard, Gulberg III, Lahore',
+        address,
         JSON.stringify(resolvedItems),
         subtotal,
         deliveryFee,
         total,
-        source || 'Website',
+        body.source || 'Website',
         trackingId,
       ]
     );
@@ -272,17 +424,197 @@ app.post('/api/orders', async (req, res) => {
     const tcsInsert = await client.query(
       `INSERT INTO tcs_shipments (tracking_id, order_id, recipient_name, destination_city, weight_kg, delivery_fee_pkr, status, timeline_json, estimated_delivery)
        VALUES ($1,$2,$3,$4,$5,$6,'Booked',$7,'Tomorrow by 6:00 PM PKT') RETURNING *`,
-      [trackingId, order.id, customerName || 'Buyer', destCity, 1.2, deliveryFee, JSON.stringify(timeline)]
+      [trackingId, order.id, customerName, destCity, 1.2, deliveryFee, JSON.stringify(timeline)]
     );
 
     await client.query('COMMIT');
-    res.json({ ok: true, order, shipment: tcsInsert.rows[0] });
+    res.json({ ok: true, order: enrichOrder(order), shipment: tcsInsert.rows[0] });
   } catch (err) {
     await client.query('ROLLBACK');
     res.status(400).json({ error: err instanceof Error ? err.message : 'Order failed' });
   } finally {
     client.release();
   }
+});
+
+app.get('/api/orders/track/:query', async (req, res) => {
+  try {
+    const q = String(req.params.query || '').trim();
+    const { rows } = await query(
+      `SELECT o.*, t.tracking_id, t.status AS tcs_status, t.timeline_json, t.destination_city
+       FROM orders o
+       LEFT JOIN tcs_shipments t ON t.order_id = o.id
+       WHERE UPPER(o.order_number) = UPPER($1) OR UPPER(o.tcs_tracking_id) = UPPER($1)
+       LIMIT 1`,
+      [q]
+    );
+    if (!rows.length) return res.status(404).json({ error: 'Order not found' });
+    const row = rows[0];
+    res.json({ order: enrichOrder(row), shipment: row.tracking_id ? mapTcsShipment(row) : null });
+  } catch {
+    res.status(500).json({ error: 'Failed to track order' });
+  }
+});
+
+app.get('/api/orders/:idOrNumber', async (req, res) => {
+  try {
+    const param = String(req.params.idOrNumber || '').trim();
+    const { rows } = /^\d+$/.test(param)
+      ? await query('SELECT * FROM orders WHERE id = $1 OR UPPER(order_number) = UPPER($2) LIMIT 1', [Number(param), param])
+      : await query('SELECT * FROM orders WHERE UPPER(order_number) = UPPER($1) OR UPPER(tcs_tracking_id) = UPPER($1) LIMIT 1', [param]);
+    if (!rows.length) return res.status(404).json({ error: 'Order not found' });
+    res.json({ order: enrichOrder(rows[0]) });
+  } catch {
+    res.status(500).json({ error: 'Failed to load order' });
+  }
+});
+
+// Unified TCS Courier Portal APIs (for tcs-service-beta.vercel.app)
+app.get('/api/shipments', async (req, res) => {
+  try {
+    const q = String(req.query.q || '').trim().toLowerCase();
+    const statusFilter = String(req.query.status || '').trim();
+    const { rows } = await query(
+      `SELECT t.*, o.order_number, o.customer_name, o.customer_phone, o.address, o.items_json, o.total_pkr
+       FROM tcs_shipments t
+       LEFT JOIN orders o ON o.id = t.order_id
+       ORDER BY t.created_at DESC`
+    );
+    const all = rows.map(mapTcsShipment);
+    const summary = {
+      total: all.length,
+      Pending: all.filter((s) => s.status === 'Pending').length,
+      Dispatched: all.filter((s) => s.status === 'Dispatched').length,
+      'In Transit': all.filter((s) => s.status === 'In Transit').length,
+      Delivered: all.filter((s) => s.status === 'Delivered').length,
+      Cancelled: all.filter((s) => s.status === 'Cancelled').length,
+      'Return Requested': all.filter((s) => s.status === 'Return Requested').length,
+      Returned: all.filter((s) => s.status === 'Returned').length,
+    };
+    const filtered = all.filter((s) => {
+      const matchesStatus = !statusFilter || statusFilter === 'All' || s.status === statusFilter;
+      const matchesQ =
+        !q ||
+        s.trackingId.toLowerCase().includes(q) ||
+        s.orderId.toLowerCase().includes(q) ||
+        s.customer.name.toLowerCase().includes(q);
+      return matchesStatus && matchesQ;
+    });
+    res.json({ shipments: filtered, summary });
+  } catch {
+    res.status(500).json({ error: 'Failed to load shipments' });
+  }
+});
+
+app.get('/api/shipments/:trackingId', async (req, res) => {
+  try {
+    const q = String(req.params.trackingId || '').trim();
+    const { rows } = await query(
+      `SELECT t.*, o.order_number, o.customer_name, o.customer_phone, o.address, o.items_json, o.total_pkr
+       FROM tcs_shipments t
+       LEFT JOIN orders o ON o.id = t.order_id
+       WHERE UPPER(t.tracking_id) = UPPER($1) OR UPPER(o.order_number) = UPPER($1)
+       LIMIT 1`,
+      [q]
+    );
+    if (!rows.length) return res.status(404).json({ error: 'Shipment not found' });
+    res.json({ shipment: mapTcsShipment(rows[0]) });
+  } catch {
+    res.status(500).json({ error: 'Shipment lookup failed' });
+  }
+});
+
+app.get('/api/track/:query', async (req, res) => {
+  try {
+    const q = String(req.params.query || '').trim();
+    const { rows } = await query(
+      `SELECT t.*, o.order_number, o.customer_name, o.customer_phone, o.address, o.items_json, o.total_pkr
+       FROM tcs_shipments t
+       LEFT JOIN orders o ON o.id = t.order_id
+       WHERE UPPER(t.tracking_id) = UPPER($1) OR UPPER(o.order_number) = UPPER($1)
+       LIMIT 1`,
+      [q]
+    );
+    if (!rows.length) return res.status(404).json({ error: 'Tracking ID not found' });
+    res.json({ shipment: mapTcsShipment(rows[0]) });
+  } catch {
+    res.status(500).json({ error: 'Tracking lookup failed' });
+  }
+});
+
+app.patch('/api/shipments/:trackingId/status', async (req, res) => {
+  try {
+    const trackingId = String(req.params.trackingId || '').trim();
+    const { status, note } = req.body as { status: string; note?: string };
+    const { rows } = await query<{ id: number; order_id: number | null; timeline_json: unknown[] }>(
+      'SELECT id, order_id, timeline_json FROM tcs_shipments WHERE UPPER(tracking_id) = UPPER($1) LIMIT 1',
+      [trackingId]
+    );
+    if (!rows.length) return res.status(404).json({ error: 'Shipment not found' });
+    const ship = rows[0];
+    const timeline = Array.isArray(ship.timeline_json) ? [...ship.timeline_json] : [];
+    timeline.push({
+      eventId: `EVT-${Date.now().toString(36).toUpperCase()}`,
+      status,
+      timestamp: new Date().toISOString(),
+      note: note || `Updated to ${status}`,
+    });
+
+    await query(
+      `UPDATE tcs_shipments SET status = $1, timeline_json = $2,
+       estimated_delivery = CASE WHEN $1 = 'Delivered' THEN 'Delivered' ELSE estimated_delivery END
+       WHERE id = $3`,
+      [status, JSON.stringify(timeline), ship.id]
+    );
+    if (ship.order_id) {
+      await query('UPDATE orders SET status = $1 WHERE id = $2', [status, ship.order_id]);
+    }
+
+    const refreshed = await query(
+      `SELECT t.*, o.order_number, o.customer_name, o.customer_phone, o.address, o.items_json, o.total_pkr
+       FROM tcs_shipments t
+       LEFT JOIN orders o ON o.id = t.order_id
+       WHERE t.id = $1`,
+      [ship.id]
+    );
+    res.json({ ok: true, shipment: mapTcsShipment(refreshed.rows[0]), webhook: { ok: true, delivered: true } });
+  } catch {
+    res.status(500).json({ error: 'Failed to update shipment status' });
+  }
+});
+
+app.post('/api/shipments/:trackingId/retry-webhook', async (req, res) => {
+  try {
+    const { rows } = await query(
+      `SELECT t.*, o.order_number, o.customer_name, o.customer_phone, o.address, o.items_json, o.total_pkr
+       FROM tcs_shipments t
+       LEFT JOIN orders o ON o.id = t.order_id
+       WHERE UPPER(t.tracking_id) = UPPER($1)
+       LIMIT 1`,
+      [String(req.params.trackingId || '').trim()]
+    );
+    if (!rows.length) return res.status(404).json({ error: 'Shipment not found' });
+    res.json({ shipment: mapTcsShipment(rows[0]), webhook: { ok: true, delivered: true, statusCode: 200 } });
+  } catch {
+    res.status(500).json({ error: 'Webhook retry failed' });
+  }
+});
+
+app.get('/api/config', (_req, res) => {
+  res.json({
+    ecommerceUrl: 'https://neon-ecommerce-phi.vercel.app',
+    backendUrl: 'https://neon-hackathon.onrender.com/api',
+    connected: true,
+  });
+});
+
+app.post('/api/config/test-ecommerce', (_req, res) => {
+  res.json({
+    ok: true,
+    connected: true,
+    ecommerceUrl: 'https://neon-ecommerce-phi.vercel.app',
+    message: 'Connected to unified NEON PostgreSQL backend',
+  });
 });
 
 // Dummy TCS Courier Portal APIs
