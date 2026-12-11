@@ -16,6 +16,13 @@ function getClient(): GoogleGenAI | null {
 const TEXT_MODELS = ['gemini-2.5-flash-lite', 'gemini-2.5-flash'];
 const VOICE_MODELS = ['gemini-2.5-flash', 'gemini-2.5-flash-lite'];
 
+export const SITE_LINKS = {
+  storefront: process.env.STOREFRONT_URL || 'https://neon-ecommerce-phi.vercel.app/',
+  tcsTracking: process.env.TCS_TRACKING_URL || 'https://tcs-service-beta.vercel.app/',
+  careers: process.env.HIRING_URL || 'https://asaan-karobar-hiring.vercel.app/',
+  attendance: process.env.ATTENDANCE_URL || 'https://asaan-karobar-attendance.vercel.app/',
+};
+
 function withTimeout<T>(promise: Promise<T>, ms: number, label: string): Promise<T> {
   return new Promise<T>((resolve, reject) => {
     const timer = setTimeout(() => reject(new Error(`${label} timed out after ${ms}ms`)), ms);
@@ -99,6 +106,7 @@ export interface PendingOrderContext {
   city?: string;
   address?: string;
   phone?: string;
+  awaitingConfirmation?: boolean;
 }
 
 export interface PendingReviewContext {
@@ -113,6 +121,7 @@ export interface WhatsAppAnalysis {
   intent:
     | 'ORDER_INQUIRY'
     | 'PLACE_ORDER'
+    | 'ORDER_CONFIRM'
     | 'ORDER_CANCEL'
     | 'ORDER_RECEIVED_FEEDBACK'
     | 'SUBMIT_REVIEW'
@@ -325,6 +334,8 @@ function buildFallbackReply(
       ...topThree,
       '',
       'You can ask for all available products, product categories, specs for any item, order placement, order complaints/support, or send your CV to apply!',
+      '',
+      `🌐 Shop online: ${SITE_LINKS.storefront}`,
     ].join('\n'),
   };
 }
@@ -352,12 +363,17 @@ export async function analyzeWhatsAppInput(params: {
 
   const pendingBlock = pending
     ? `ACTIVE PENDING ORDER FOR THIS USER:
+- Status: ${pending.awaitingConfirmation ? 'AWAITING FINAL USER CONFIRMATION' : 'COLLECTING DETAILS'}
 - Product: ${pending.productName || pending.productSlug || 'Not selected yet'} (slug: ${pending.productSlug || 'none'})
 - Quantity: ${pending.quantity || 1}
 - City: ${pending.city || 'MISSING'}
 - Delivery Address: ${pending.address || 'MISSING'}
 - Phone Number: ${pending.phone || 'MISSING'}
-IMPORTANT: If the user is providing any of the MISSING details (city, address, phone, quantity, or product), classify intent as "PLACE_ORDER" and extract those fields. If the user says cancel/exit/stop/nevermind/nahi/choro/کینسل, classify intent as "ORDER_CANCEL".`
+${
+  pending.awaitingConfirmation
+    ? 'IMPORTANT: All details are collected and we are waiting for final confirmation. If the user confirms (e.g. "yes", "confirm", "ok", "haan", "ji", "final", "place order", "جی", "ہاں"), classify intent as "ORDER_CONFIRM". If the user provides any corrected/updated field (product, quantity, city, address, phone) or asks to change a detail, classify intent as "PLACE_ORDER" and extract only the updated fields. If the user says cancel/exit/stop/nevermind/nahi/choro/کینسل, classify intent as "ORDER_CANCEL".'
+    : 'IMPORTANT: If the user is providing any of the MISSING details (city, address, phone, quantity, or product), classify intent as "PLACE_ORDER" and extract those fields. If the user says cancel/exit/stop/nevermind/nahi/choro/کینسل, classify intent as "ORDER_CANCEL".'
+}`
     : 'ACTIVE PENDING ORDER FOR THIS USER: None';
 
   const pendingReviewBlock = pendingReview
@@ -406,17 +422,25 @@ CUSTOMER INTENTS:
 3. Specific product -> give its tagline, description, specs, PKR price, rating, and stock.
 4. Order placement ("PLACE_ORDER"):
    - Extract "extractedProductSlug" (exact slug from catalog), "extractedQuantity", "extractedCity", "extractedAddress", "extractedPhone".
-   - NEVER say "Order Confirmed" in "replyDraft" — our backend confirms the order only after ALL required details (product, city, address, phone) are collected.
+   - NEVER say "Order Confirmed" in "replyDraft" — our backend first asks the user for final confirmation and only confirms the order after the user explicitly confirms.
    - If any required detail is missing, keep "replyDraft" brief and ask ONLY for the missing details, noting they can reply "cancel" to exit.
-5. Cancel/Exit an order ("ORDER_CANCEL") -> briefly confirm the order was cancelled.
-6. Complaints / tracking / returns / general questions ("SUPPORT") -> give a direct, professional, helpful answer.
-7. Explicit Manager / Human Request ("MANAGER_ESCALATION") -> ONLY when the user explicitly asks to speak to a manager, owner, admin, or human (e.g. "manager se baat karni hai", "talk to a manager", "speak to human/admin"). Draft a brief, polite reply letting them know a manager will assist them shortly.
-8. Order Received / Positive Feedback ("ORDER_RECEIVED_FEEDBACK") -> When the user says they received their order and it was good/great/amazing (e.g. "I received the order and it was very good", "order mil gaya bohat acha tha") WITHOUT providing a 1-5 rating yet. Thank them warmly and ask them to share a rating (1 to 5 stars) and a short review so we can record it.
-9. Submit Review & Rating ("SUBMIT_REVIEW") -> When the user provides a rating (1 to 5 stars, e.g. "5/5", "5 stars", "4 out of 5") and/or a product review (either directly or in reply to our review request). Extract "extractedRating" (integer 1-5), "extractedReviewComment" (their review text), "extractedProductSlug" (if a product is mentioned), and "extractedOrderNumber" (e.g. "NEON-1234" if mentioned). Thank them warmly and confirm their review and rating have been recorded.
+5. Final Order Confirmation ("ORDER_CONFIRM") -> ONLY when there is an active pending order in AWAITING FINAL USER CONFIRMATION status and the user explicitly confirms it. Briefly acknowledge (the backend will send the official confirmation and tracking ID).
+6. Cancel/Exit an order ("ORDER_CANCEL") -> briefly confirm the order was cancelled.
+7. Complaints / tracking / returns / general questions ("SUPPORT") -> give a direct, professional, helpful answer.
+8. Explicit Manager / Human Request ("MANAGER_ESCALATION") -> ONLY when the user explicitly asks to speak to a manager, owner, admin, or human (e.g. "manager se baat karni hai", "talk to a manager", "speak to human/admin"). Draft a brief, polite reply letting them know a manager will assist them shortly.
+9. Order Received / Positive Feedback ("ORDER_RECEIVED_FEEDBACK") -> When the user says they received their order and it was good/great/amazing (e.g. "I received the order and it was very good", "order mil gaya bohat acha tha") WITHOUT providing a 1-5 rating yet. Thank them warmly and ask them to share a rating (1 to 5 stars) and a short review so we can record it.
+10. Submit Review & Rating ("SUBMIT_REVIEW") -> When the user provides a rating (1 to 5 stars, e.g. "5/5", "5 stars", "4 out of 5") and/or a product review (either directly or in reply to our review request). Extract "extractedRating" (integer 1-5), "extractedReviewComment" (their review text), "extractedProductSlug" (if a product is mentioned), and "extractedOrderNumber" (e.g. "NEON-1234" if mentioned). Thank them warmly and confirm their review and rating have been recorded.
 
 WHATSAPP FORMATTING:
 - Short, clean, scannable lines. Use "• " for bullets and *bold* for product names/labels. Format prices as "PKR 184,999".
 - Never include code blocks, raw JSON, or internal slugs in "replyDraft".
+
+OFFICIAL NEON STORE WEBSITE LINKS:
+- Online Storefront / Website: ${SITE_LINKS.storefront}
+- TCS Express Order Tracking: ${SITE_LINKS.tcsTracking}
+- Careers & Hiring Portal: ${SITE_LINKS.careers}
+- Staff Attendance Kiosk: ${SITE_LINKS.attendance}
+Share the relevant official URL above whenever the user asks for our website, online store, order tracking link, careers/hiring portal, or staff attendance portal. Never invent or use outdated URLs.
 
 ${pendingBlock}
 
@@ -436,7 +460,7 @@ Return ONLY valid JSON (no markdown fences):
   "transcript": "clean transcript if voice note was attached, else null",
   "replyLanguage": "english | urdu | roman_urdu",
   "explicitLanguagePreference": "english | urdu | roman_urdu | null",
-  "intent": "PLACE_ORDER | ORDER_CANCEL | ORDER_INQUIRY | ORDER_RECEIVED_FEEDBACK | SUBMIT_REVIEW | SUPPORT | HIRING | HIRING_NO_CV | MANAGER_ESCALATION",
+  "intent": "PLACE_ORDER | ORDER_CONFIRM | ORDER_CANCEL | ORDER_INQUIRY | ORDER_RECEIVED_FEEDBACK | SUBMIT_REVIEW | SUPPORT | HIRING | HIRING_NO_CV | MANAGER_ESCALATION",
   "replyDraft": "...",
   "extractedProductSlug": "exact slug or null",
   "extractedQuantity": 1,
@@ -500,6 +524,21 @@ Return ONLY valid JSON (no markdown fences):
         intent: 'ORDER_CANCEL',
         replyLanguage: fallbackLang,
         replyDraft: 'Order cancelled. Let me know if you need anything else.',
+        modelUsed: 'fallback-rule-router',
+      };
+    }
+
+    if (
+      pending?.awaitingConfirmation &&
+      /^(yes|y|ok|okay|confirm|confirmed|final|proceed|place order|done|sure|haan|han|ji|jee|theek|thik|sahi|ہاں|جی|کنفرم)\b/i.test(
+        lower.trim()
+      )
+    ) {
+      return {
+        transcript: hasAudio ? rawText || '[Voice message]' : undefined,
+        intent: 'ORDER_CONFIRM',
+        replyLanguage: fallbackLang,
+        replyDraft: 'Confirming your order now.',
         modelUsed: 'fallback-rule-router',
       };
     }

@@ -130,5 +130,10 @@ export async function ensureSchema(): Promise<void> {
       training_score INTEGER DEFAULT 0,
       created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     );
+
+    CREATE TABLE IF NOT EXISTS whatsapp_processed_messages (
+      dedupe_key TEXT PRIMARY KEY,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    );
   `);
 }

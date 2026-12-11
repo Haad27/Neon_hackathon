@@ -5,6 +5,7 @@ import {
   PendingOrderContext,
   PendingReviewContext,
   ReplyLanguage,
+  SITE_LINKS,
   scoreCandidateCV,
 } from './gemini';
 import { saveUploadedFile } from './storage';
@@ -72,6 +73,29 @@ function isDuplicateFingerprint(key: string): boolean {
   }
   recentMessageFingerprints.set(key, now);
   return false;
+}
+
+let lastDedupePruneAt = 0;
+
+async function claimMessageOnce(dedupeKey: string): Promise<boolean> {
+  try {
+    const now = Date.now();
+    if (now - lastDedupePruneAt > 60 * 60 * 1000) {
+      lastDedupePruneAt = now;
+      query("DELETE FROM whatsapp_processed_messages WHERE created_at < NOW() - INTERVAL '24 hours'").catch(() => undefined);
+    }
+    const { rows } = await query<{ dedupe_key: string }>(
+      `INSERT INTO whatsapp_processed_messages (dedupe_key)
+       VALUES ($1)
+       ON CONFLICT (dedupe_key) DO NOTHING
+       RETURNING dedupe_key`,
+      [dedupeKey]
+    );
+    return rows.length > 0;
+  } catch (err) {
+    console.warn('[WhatsApp] DB dedupe check failed, falling back to in-memory:', err instanceof Error ? err.message : err);
+    return true;
+  }
 }
 
 interface PendingOrderSession extends PendingOrderContext {
@@ -394,6 +418,51 @@ function formatMissingOrderReply(
   ].join('\n');
 }
 
+function formatOrderConfirmationPrompt(lang: ReplyLanguage, merged: PendingOrderSession): string {
+  if (lang === 'urdu') {
+    return [
+      '📋 *براہِ کرم اپنے آرڈر کی تفصیلات کی تصدیق کریں:*',
+      `• *پروڈکٹ:* ${merged.productName || merged.productSlug} x ${merged.quantity || 1}`,
+      `• *مقام / شہر:* ${merged.city}`,
+      `• *ڈیلیوری کا پتہ:* ${merged.address}`,
+      `• *فون نمبر:* ${merged.phone}`,
+      '',
+      'کیا آپ کو یقین ہے کہ یہ آپ کا حتمی آرڈر ہے، یا آپ اس میں کوئی تبدیلی یا درستگی کرنا چاہتے ہیں؟',
+      '• آرڈر مکمل کرنے کے لیے *confirm* یا *ہاں* لکھیں',
+      '• کسی بھی تبدیلی کے لیے درست تفصیل بھیجیں',
+      '• منسوخ کرنے کے لیے *cancel* لکھیں',
+    ].join('\n');
+  }
+
+  if (lang === 'roman_urdu') {
+    return [
+      '📋 *Barah-e-karam apne order ki tafseelat confirm karein:*',
+      `• *Product:* ${merged.productName || merged.productSlug} x ${merged.quantity || 1}`,
+      `• *Location / City:* ${merged.city}`,
+      `• *Delivery Address:* ${merged.address}`,
+      `• *Phone Number:* ${merged.phone}`,
+      '',
+      'Kya aap ko yaqeen hai ke yeh aap ka final order hai, ya aap koi correction karna chahte hain?',
+      '• Final karne ke liye *confirm* ya *haan* reply karein',
+      '• Kisi bhi tabdeeli ke liye corrected details bhej dein',
+      '• Cancel karne ke liye *cancel* reply karein',
+    ].join('\n');
+  }
+
+  return [
+    '📋 *Please review your order details:*',
+    `• *Product:* ${merged.productName || merged.productSlug} x ${merged.quantity || 1}`,
+    `• *Location / City:* ${merged.city}`,
+    `• *Delivery Address:* ${merged.address}`,
+    `• *Phone Number:* ${merged.phone}`,
+    '',
+    'Are you sure this is your final order, or would you like to make any correction?',
+    '• Reply *confirm* or *yes* to place the order',
+    '• Send any updated details if you want to make a correction',
+    '• Reply *cancel* to exit',
+  ].join('\n');
+}
+
 function formatOrderConfirmedReply(
   lang: ReplyLanguage,
   orderRes: {
@@ -406,6 +475,7 @@ function formatOrderConfirmedReply(
   },
   merged: PendingOrderSession
 ): string {
+  const trackUrl = `${SITE_LINKS.tcsTracking.replace(/\/$/, '')}/?track=${encodeURIComponent(orderRes.trackingId || '')}`;
   if (lang === 'urdu') {
     return [
       '✅ *آرڈر کی تصدیق ہو گئی ہے!*',
@@ -416,6 +486,7 @@ function formatOrderConfirmedReply(
       `• *پتہ:* ${merged.address}`,
       `• *فون:* ${merged.phone}`,
       `• *TCS ٹریکنگ آئی ڈی:* ${orderRes.trackingId}`,
+      `• *لائیو ٹریکنگ:* ${trackUrl}`,
     ].join('\n');
   }
 
@@ -429,6 +500,7 @@ function formatOrderConfirmedReply(
       `• *Address:* ${merged.address}`,
       `• *Phone:* ${merged.phone}`,
       `• *TCS Tracking ID:* ${orderRes.trackingId}`,
+      `• *Live Tracking:* ${trackUrl}`,
     ].join('\n');
   }
 
@@ -441,6 +513,7 @@ function formatOrderConfirmedReply(
     `• *Address:* ${merged.address}`,
     `• *Phone:* ${merged.phone}`,
     `• *TCS Tracking ID:* ${orderRes.trackingId}`,
+    `• *Live Tracking:* ${trackUrl}`,
   ].join('\n');
 }
 
@@ -456,12 +529,12 @@ function formatOrderErrorReply(lang: ReplyLanguage, reason: string): string {
 
 function formatHiringStatusLine(lang: ReplyLanguage, score: number): string {
   if (lang === 'urdu') {
-    return `📄 *کیریئرز پورٹل اسٹیٹس:* آپ کی سی وی کی خودکار اسکریننگ مکمل ہو گئی ہے (AI میچ اسکور: *${score}/100*)۔ آپ کی درخواست ہائرنگ پائپ لائن میں درج کر لی گئی ہے۔`;
+    return `📄 *کیریئرز پورٹل اسٹیٹس:* آپ کی سی وی کی خودکار اسکریننگ مکمل ہو گئی ہے (AI میچ اسکور: *${score}/100*)۔ آپ کی درخواست ہائرنگ پائپ لائن میں درج کر لی گئی ہے۔\n🌐 *کیریئرز پورٹل:* ${SITE_LINKS.careers}`;
   }
   if (lang === 'roman_urdu') {
-    return `📄 *Careers Portal Status:* Aap ki CV automatically screen ho gayi hai (AI Match Score: *${score}/100*). Aap ki application hamari hiring pipeline mein log kar di gayi hai!`;
+    return `📄 *Careers Portal Status:* Aap ki CV automatically screen ho gayi hai (AI Match Score: *${score}/100*). Aap ki application hamari hiring pipeline mein log kar di gayi hai!\n🌐 *Careers Portal:* ${SITE_LINKS.careers}`;
   }
-  return `📄 *Careers Portal Status:* CV screened automatically (AI Match Score: *${score}/100*). Our hiring pipeline has logged your application!`;
+  return `📄 *Careers Portal Status:* CV screened automatically (AI Match Score: *${score}/100*). Our hiring pipeline has logged your application!\n🌐 *Careers Portal:* ${SITE_LINKS.careers}`;
 }
 
 function getActiveOrderSession(key: string): PendingOrderSession | undefined {
@@ -477,6 +550,13 @@ function getActiveOrderSession(key: string): PendingOrderSession | undefined {
 function isCancelCommand(text: string): boolean {
   const cleaned = text.trim().toLowerCase();
   return /^(cancel|exit|stop|quit|abort|nevermind|never mind|nahi|no thanks|choro|chor do|cancel order|کینسل|ختم)$/i.test(
+    cleaned
+  );
+}
+
+function isConfirmCommand(text: string): boolean {
+  const cleaned = text.trim().toLowerCase();
+  return /^(yes|y|yeah|yep|ok|okay|confirm|confirmed|final|proceed|place order|place it|sure|done|correct|looks good|all good|haan|han|hanji|ji|jee|theek|thik|theek hai|sahi|sahi hai|confirm hai|ہاں|جی|جی ہاں|ٹھیک ہے|کنفرم)$/i.test(
     cleaned
   );
 }
@@ -755,6 +835,10 @@ async function processSingleNotification(): Promise<boolean> {
     console.log(`[WhatsApp] Skipping duplicate notification for idMessage=${msgId} (${typeWebhook})`);
     return true;
   }
+  if (msgId && !(await claimMessageOnce(`msg:${msgId}`))) {
+    console.log(`[WhatsApp] Skipping cross-instance duplicate idMessage=${msgId} (${typeWebhook})`);
+    return true;
+  }
 
   const isSupportedWebhook = typeWebhook === 'incomingMessageReceived' || typeWebhook === 'outgoingMessageReceived';
   const chatId = body?.senderData?.chatId || '';
@@ -802,6 +886,11 @@ async function processSingleNotification(): Promise<boolean> {
     const dedupeKey = `${chatId}|${senderKeyEarly}|${typeMessage}|${rawText.trim() || downloadUrl || ''}`;
     if (isDuplicateFingerprint(dedupeKey)) {
       console.log(`[WhatsApp] Skipping duplicate message within ${DUPLICATE_WINDOW_MS}ms from ${senderName}`);
+      return true;
+    }
+    const bucketKey = `fp:${dedupeKey}|${Math.floor(Date.now() / 15000)}`;
+    if (!(await claimMessageOnce(bucketKey))) {
+      console.log(`[WhatsApp] Skipping cross-instance duplicate message from ${senderName}`);
       return true;
     }
 
@@ -867,6 +956,31 @@ async function processSingleNotification(): Promise<boolean> {
       return true;
     }
 
+    // Fast-path: user explicitly confirmed an awaiting-confirmation order session
+    if (activeOrder?.awaitingConfirmation && !isAudioMsg && isConfirmCommand(rawText)) {
+      pendingOrders.delete(sessionKey);
+      const confirmLang = detectFallbackLanguage(rawText, activeLangPref);
+      const orderRes = await createAutomatedOrder({
+        productSlug: activeOrder.productSlug!,
+        quantity: activeOrder.quantity || 1,
+        customerName: senderName,
+        customerPhone: activeOrder.phone!,
+        city: activeOrder.city!,
+        address: activeOrder.address!,
+      });
+      const confirmReply = orderRes.ok
+        ? formatOrderConfirmedReply(confirmLang, orderRes, activeOrder)
+        : formatOrderErrorReply(confirmLang, orderRes.reason || 'Order confirmation failed');
+      const sendResult = await sendWhatsAppMessage(chatId, confirmReply);
+      console.log(`[WhatsApp] Order confirmed by ${senderName} in ${Date.now() - startedAt}ms (sent=${sendResult.sent})`);
+      await query(
+        `INSERT INTO whatsapp_messages (chat_id, sender_name, direction, message_type, raw_text, detected_intent, ai_draft_reply, status)
+         VALUES ($1,$2,'inbound',$3,$4,'ORDER_CONFIRM',$5,$6)`,
+        [chatId || 'demo-group', senderName, messageType, rawText, confirmReply, sendResult.sent ? 'sent' : 'failed']
+      );
+      return true;
+    }
+
     const analysis = await analyzeWhatsAppInput({
       senderName,
       text: isAudioMsg ? initialText : rawText,
@@ -897,11 +1011,35 @@ async function processSingleNotification(): Promise<boolean> {
       finalReply = analysis.replyDraft || formatCancelReply(replyLang);
     }
 
-    // Stateful multi-turn order flow (only confirms when ALL required details are collected)
+    // Stateful multi-turn order flow (asks for final confirmation once ALL required details are collected)
     const hasNewOrderFields = Boolean(
-      analysis.extractedProductSlug || analysis.extractedCity || analysis.extractedAddress || analysis.extractedPhone
+      analysis.extractedProductSlug ||
+        analysis.extractedQuantity ||
+        analysis.extractedCity ||
+        analysis.extractedAddress ||
+        analysis.extractedPhone
     );
-    if (analysis.intent === 'PLACE_ORDER' || (activeOrder && hasNewOrderFields && analysis.intent !== 'HIRING' && analysis.intent !== 'HIRING_NO_CV')) {
+
+    if (analysis.intent === 'ORDER_CONFIRM' && activeOrder?.awaitingConfirmation) {
+      pendingOrders.delete(sessionKey);
+      const orderRes = await createAutomatedOrder({
+        productSlug: activeOrder.productSlug!,
+        quantity: activeOrder.quantity || 1,
+        customerName: senderName,
+        customerPhone: activeOrder.phone!,
+        city: activeOrder.city!,
+        address: activeOrder.address!,
+      });
+
+      if (orderRes.ok) {
+        finalReply = formatOrderConfirmedReply(replyLang, orderRes, activeOrder);
+      } else if (orderRes.reason) {
+        finalReply = formatOrderErrorReply(replyLang, orderRes.reason);
+      }
+    } else if (
+      analysis.intent === 'PLACE_ORDER' ||
+      (activeOrder && hasNewOrderFields && analysis.intent !== 'HIRING' && analysis.intent !== 'HIRING_NO_CV')
+    ) {
       const mergedSlug = analysis.extractedProductSlug || activeOrder?.productSlug;
       let mergedName = activeOrder?.productName;
       if (analysis.extractedProductSlug && analysis.extractedProductSlug !== activeOrder?.productSlug) {
@@ -917,6 +1055,7 @@ async function processSingleNotification(): Promise<boolean> {
         city: analysis.extractedCity || activeOrder?.city,
         address: analysis.extractedAddress || activeOrder?.address,
         phone: analysis.extractedPhone || activeOrder?.phone,
+        awaitingConfirmation: false,
         updatedAt: Date.now(),
       };
 
@@ -930,20 +1069,12 @@ async function processSingleNotification(): Promise<boolean> {
         pendingOrders.set(sessionKey, merged);
         finalReply = formatMissingOrderReply(replyLang, merged, missingKeys);
       } else {
-        pendingOrders.delete(sessionKey);
-        const orderRes = await createAutomatedOrder({
-          productSlug: merged.productSlug!,
-          quantity: merged.quantity || 1,
-          customerName: senderName,
-          customerPhone: merged.phone!,
-          city: merged.city!,
-          address: merged.address!,
-        });
-
-        if (orderRes.ok) {
-          finalReply = formatOrderConfirmedReply(replyLang, orderRes, merged);
-        } else if (orderRes.reason) {
-          finalReply = formatOrderErrorReply(replyLang, orderRes.reason);
+        merged.awaitingConfirmation = true;
+        pendingOrders.set(sessionKey, merged);
+        if (activeOrder?.awaitingConfirmation && !hasNewOrderFields && analysis.replyDraft) {
+          finalReply = analysis.replyDraft;
+        } else {
+          finalReply = formatOrderConfirmationPrompt(replyLang, merged);
         }
       }
     }
