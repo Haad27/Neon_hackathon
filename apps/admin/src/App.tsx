@@ -28,6 +28,7 @@ import {
   SlidersHorizontal,
   Sun,
   Moon,
+  Upload,
 } from 'lucide-react';
 import {
   ResponsiveContainer,
@@ -71,6 +72,7 @@ interface Product {
   stock: number;
   rating: number;
   review_count: number;
+  image_url?: string;
 }
 
 interface ReviewItem {
@@ -100,6 +102,7 @@ interface WaMessage {
   message_type: string;
   raw_text: string;
   transcript: string | null;
+  media_url?: string | null;
   detected_intent: string;
   ai_draft_reply: string;
   status: string;
@@ -177,21 +180,21 @@ const MONTHLY_SALES = [
   { month: 'Dec', revenue: 4712, profit: 1319 },
 ];
 
-function badgeClass(status: string) {
+function badgeClass(status: string, isDark: boolean) {
   const s = status.toLowerCase();
   if (s.includes('deliver') || s.includes('present') || s.includes('publish') || s.includes('sent') || s.includes('onboard')) {
-    return 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400';
+    return isDark ? 'bg-emerald-500/10 text-emerald-400' : 'bg-emerald-50 text-emerald-700';
   }
   if (s.includes('transit') || s.includes('out for') || s.includes('pick')) {
-    return 'bg-[#465fff]/10 text-[#465fff] dark:bg-[#465fff]/15 dark:text-[#7592ff]';
+    return isDark ? 'bg-[#465fff]/15 text-[#7592ff]' : 'bg-[#465fff]/10 text-[#465fff]';
   }
   if (s.includes('leave') || s.includes('pending') || s.includes('book')) {
-    return 'bg-amber-500/10 text-amber-600 dark:text-amber-400';
+    return isDark ? 'bg-amber-500/10 text-amber-400' : 'bg-amber-50 text-amber-700';
   }
   if (s.includes('reject')) {
-    return 'bg-rose-500/10 text-rose-600 dark:text-rose-400';
+    return isDark ? 'bg-rose-500/10 text-rose-400' : 'bg-rose-50 text-rose-700';
   }
-  return 'bg-slate-100 text-slate-600 dark:bg-slate-500/15 dark:text-slate-300';
+  return isDark ? 'bg-slate-500/15 text-slate-300' : 'bg-slate-100 text-slate-600';
 }
 
 export default function App() {
@@ -207,12 +210,117 @@ export default function App() {
 
   useEffect(() => {
     document.documentElement.classList.toggle('dark', isDark);
+    document.documentElement.setAttribute('data-theme', theme);
     try {
       window.localStorage.setItem('neon-admin-theme', theme);
     } catch {
       // Ignore storage write errors
     }
   }, [theme, isDark]);
+
+  const t = isDark
+    ? {
+        shell: 'bg-[#101828] text-slate-100',
+        sidebar: 'border-[#1d2939] bg-[#171f2f]',
+        header: 'border-[#1d2939] bg-[#171f2f]',
+        card: 'border-[#243044] bg-[#171f2f]',
+        recessed: 'border-[#243044] bg-[#101828]',
+        recessedSubtle: 'border-[#243044] bg-[#101828]/60',
+        toggleTrack: 'border-[#243044] bg-[#101828]',
+        iconBox: 'bg-[#1e293b] text-slate-200',
+        heading: 'text-white',
+        body: 'text-slate-300',
+        bodyStrong: 'text-slate-200',
+        muted: 'text-slate-400',
+        subtle: 'text-slate-500',
+        border: 'border-[#243044]',
+        borderNav: 'border-[#1d2939]',
+        divide: 'divide-[#243044]',
+        divideSoft: 'divide-[#243044]/70',
+        navActive: 'bg-[#465fff]/15 text-[#7592ff]',
+        navInactive: 'text-slate-300 hover:bg-white/[0.04] hover:text-white',
+        navIconActive: 'text-[#7592ff]',
+        navIconInactive: 'text-slate-400',
+        navBadge: 'bg-[#465fff]/20 text-[#7592ff]',
+        portalLink: 'border-[#243044] bg-[#101828]/60 text-slate-400 hover:border-slate-600 hover:text-white',
+        input: 'border-[#243044] bg-[#101828] text-slate-200 placeholder-slate-500',
+        inputCard: 'border-[#243044] bg-[#171f2f] text-slate-200',
+        iconBtn: 'border-[#243044] bg-[#101828] text-slate-400 hover:text-white',
+        syncBtn: 'border-[#243044] bg-[#101828] text-slate-300 hover:border-[#465fff] hover:text-white',
+        accent: 'text-[#7592ff]',
+        accentBadge: 'bg-[#465fff]/15 text-[#7592ff]',
+        ceoBadge: 'bg-[#465fff]/20 text-[#7592ff]',
+        emerald: 'text-emerald-400',
+        emeraldPill: 'bg-emerald-500/10 text-emerald-400',
+        amber: 'text-amber-400',
+        amberPill: 'bg-amber-500/10 text-amber-400',
+        rosePill: 'bg-rose-500/10 text-rose-400',
+        roseBtn: 'border-[#243044] text-rose-400 hover:bg-rose-500/10',
+        starFill: 'fill-amber-400',
+        skeleton: 'bg-[#171f2f]',
+        tabInactive: 'text-slate-400 hover:text-white',
+        outlineBtn: 'border-[#243044] text-slate-200 hover:bg-white/[0.04]',
+        outlineBtnSubtle: 'border-[#243044] text-slate-300 hover:bg-white/[0.05] hover:text-white',
+        outlineBtnLight: 'border-[#243044] bg-[#101828] text-white hover:border-slate-500',
+        outlineBtnCard: 'border-[#243044] bg-[#171f2f] text-white hover:border-slate-500',
+        stickyHead: 'bg-[#171f2f] border-[#243044] text-slate-400',
+        cvBtn: 'border-[#243044] bg-[#101828] text-[#7592ff] hover:border-[#465fff]',
+        cvBtnSecondary: 'border-[#243044] text-slate-300 hover:text-white',
+        coursePassed: 'border-emerald-500/25 bg-emerald-500/10 text-emerald-300',
+        coursePending: 'border-[#243044] bg-[#101828] text-slate-400',
+        toast: 'border-[#243044] bg-[#171f2f] text-emerald-400 shadow-xl',
+      }
+    : {
+        shell: 'bg-[#f8fafc] text-slate-900',
+        sidebar: 'border-slate-200 bg-white',
+        header: 'border-slate-200 bg-white',
+        card: 'border-slate-200 bg-white shadow-sm',
+        recessed: 'border-slate-200 bg-slate-50',
+        recessedSubtle: 'border-slate-200 bg-slate-50',
+        toggleTrack: 'border-slate-200 bg-slate-100',
+        iconBox: 'bg-slate-100 text-slate-700',
+        heading: 'text-slate-900',
+        body: 'text-slate-600',
+        bodyStrong: 'text-slate-800',
+        muted: 'text-slate-500',
+        subtle: 'text-slate-400',
+        border: 'border-slate-200',
+        borderNav: 'border-slate-200',
+        divide: 'divide-slate-200',
+        divideSoft: 'divide-slate-200',
+        navActive: 'bg-[#465fff]/10 text-[#465fff]',
+        navInactive: 'text-slate-600 hover:bg-slate-100 hover:text-slate-900',
+        navIconActive: 'text-[#465fff]',
+        navIconInactive: 'text-slate-500',
+        navBadge: 'bg-[#465fff]/10 text-[#465fff]',
+        portalLink: 'border-slate-200 bg-slate-50 text-slate-600 hover:border-slate-300 hover:text-slate-900',
+        input: 'border-slate-200 bg-slate-50 text-slate-900 placeholder-slate-400',
+        inputCard: 'border-slate-200 bg-white text-slate-800',
+        iconBtn: 'border-slate-200 bg-slate-50 text-slate-500 hover:text-slate-900',
+        syncBtn: 'border-slate-200 bg-slate-50 text-slate-700 hover:border-[#465fff] hover:text-slate-900',
+        accent: 'text-[#465fff]',
+        accentBadge: 'bg-[#465fff]/10 text-[#465fff]',
+        ceoBadge: 'bg-[#465fff]/15 text-[#465fff]',
+        emerald: 'text-emerald-600',
+        emeraldPill: 'bg-emerald-50 text-emerald-700',
+        amber: 'text-amber-600',
+        amberPill: 'bg-amber-50 text-amber-700',
+        rosePill: 'bg-rose-50 text-rose-700',
+        roseBtn: 'border-slate-200 text-rose-600 hover:bg-rose-50',
+        starFill: 'fill-amber-500',
+        skeleton: 'bg-slate-200',
+        tabInactive: 'text-slate-500 hover:text-slate-900',
+        outlineBtn: 'border-slate-200 text-slate-700 hover:bg-slate-100',
+        outlineBtnSubtle: 'border-slate-200 text-slate-600 hover:bg-slate-100 hover:text-slate-900',
+        outlineBtnLight: 'border-slate-200 bg-white text-slate-700 hover:border-slate-300',
+        outlineBtnCard: 'border-slate-200 bg-white text-slate-700 hover:border-slate-300',
+        stickyHead: 'bg-white border-slate-200 text-slate-500',
+        cvBtn: 'border-slate-200 bg-slate-50 text-[#465fff] hover:border-[#465fff]',
+        cvBtnSecondary: 'border-slate-200 text-slate-600 hover:text-slate-900',
+        coursePassed: 'border-emerald-200 bg-emerald-50 text-emerald-700',
+        coursePending: 'border-slate-200 bg-slate-50 text-slate-500',
+        toast: 'border-slate-200 bg-white text-emerald-600 shadow-lg',
+      };
 
   const chartGridColor = isDark ? '#243044' : '#e2e8f0';
   const chartAxisColor = isDark ? '#94a3b8' : '#64748b';
@@ -424,6 +532,22 @@ export default function App() {
     await refreshAll();
   }
 
+  async function uploadProductImage(productId: number, file: File) {
+    const fd = new FormData();
+    fd.append('image', file);
+    const res = await fetch(`${API}/products/${productId}/image`, {
+      method: 'POST',
+      body: fd,
+    });
+    const data = await res.json();
+    if (!res.ok || !data.ok) {
+      notify(data.error || 'Product image upload failed');
+      return;
+    }
+    notify('Uploaded to AWS S3 (Products/)');
+    await refreshAll();
+  }
+
   const categories = useMemo(
     () => ['All', ...Array.from(new Set(products.map((p) => p.category)))],
     [products]
@@ -511,21 +635,21 @@ export default function App() {
   );
 
   return (
-    <div className="flex h-screen w-screen overflow-hidden bg-[#f9fafb] text-slate-900 dark:bg-[#101828] dark:text-slate-100 transition-colors duration-200">
+    <div className={`flex h-screen w-screen overflow-hidden transition-colors duration-200 ${t.shell}`}>
       {/* TailAdmin Sidebar */}
-      <aside className="flex w-[260px] shrink-0 flex-col justify-between border-r border-slate-200 bg-white dark:border-[#1d2939] dark:bg-[#171f2f] px-4 py-5 transition-colors duration-200">
+      <aside className={`flex w-[260px] shrink-0 flex-col justify-between border-r px-4 py-5 transition-colors duration-200 ${t.sidebar}`}>
         <div className="space-y-6">
           {/* Logo */}
           <div className="flex items-center gap-3 px-2.5">
             <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#465fff] text-sm font-bold text-white">
               N
             </div>
-            <span className="text-[19px] font-semibold tracking-tight text-slate-900 dark:text-white">TailNEON</span>
+            <span className={`text-[19px] font-semibold tracking-tight ${t.heading}`}>TailNEON</span>
           </div>
 
           {/* MENU Section */}
           <div>
-            <p className="mb-2.5 px-3 text-[11px] font-medium uppercase tracking-wider text-slate-400 dark:text-slate-500">
+            <p className={`mb-2.5 px-3 text-[11px] font-medium uppercase tracking-wider ${t.subtle}`}>
               Menu
             </p>
             <nav className="space-y-1">
@@ -536,19 +660,17 @@ export default function App() {
                     key={item.id}
                     onClick={() => setTab(item.id)}
                     className={`flex w-full items-center justify-between rounded-lg px-3 py-2.5 text-[14px] font-medium transition-colors ${
-                      active
-                        ? 'bg-[#465fff]/10 text-[#465fff] dark:bg-[#465fff]/15 dark:text-[#7592ff]'
-                        : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900 dark:text-slate-300 dark:hover:bg-white/[0.04] dark:hover:text-white'
+                      active ? t.navActive : t.navInactive
                     }`}
                   >
                     <span className="flex items-center gap-3">
-                      <span className={active ? 'text-[#465fff] dark:text-[#7592ff]' : 'text-slate-500 dark:text-slate-400'}>
+                      <span className={active ? t.navIconActive : t.navIconInactive}>
                         {item.icon}
                       </span>
                       <span>{item.label}</span>
                     </span>
                     {item.badge ? (
-                      <span className="rounded-md bg-[#465fff]/10 text-[#465fff] dark:bg-[#465fff]/20 dark:text-[#7592ff] px-1.5 py-0.5 text-[11px] font-semibold">
+                      <span className={`rounded-md px-1.5 py-0.5 text-[11px] font-semibold ${t.navBadge}`}>
                         {item.badge}
                       </span>
                     ) : null}
@@ -560,8 +682,8 @@ export default function App() {
         </div>
 
         {/* Connected Portals Footer */}
-        <div className="space-y-3 border-t border-slate-200 dark:border-[#1d2939] pt-4">
-          <p className="px-2 text-[11px] font-medium uppercase tracking-wider text-slate-400 dark:text-slate-500">
+        <div className={`space-y-3 border-t pt-4 ${t.borderNav}`}>
+          <p className={`px-2 text-[11px] font-medium uppercase tracking-wider ${t.subtle}`}>
             Websites
           </p>
           <div className="grid grid-cols-2 gap-1.5 text-xs">
@@ -576,7 +698,7 @@ export default function App() {
                 href={p.url}
                 target="_blank"
                 rel="noreferrer"
-                className="flex items-center justify-between rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-[11px] text-slate-600 transition hover:border-slate-300 hover:text-slate-900 dark:border-[#243044] dark:bg-[#101828]/60 dark:text-slate-400 dark:hover:border-slate-600 dark:hover:text-white"
+                className={`flex items-center justify-between rounded-lg border px-2.5 py-1.5 text-[11px] transition ${t.portalLink}`}
               >
                 <span>{p.label}</span>
                 <ExternalLink className="h-3 w-3 opacity-60" />
@@ -589,7 +711,7 @@ export default function App() {
       {/* Main Column */}
       <div className="flex flex-1 flex-col min-w-0 h-screen overflow-hidden">
         {/* TailAdmin Top Header */}
-        <header className="flex h-[68px] shrink-0 items-center justify-between border-b border-slate-200 bg-white dark:border-[#1d2939] dark:bg-[#171f2f] px-6 transition-colors duration-200">
+        <header className={`flex h-[68px] shrink-0 items-center justify-between border-b px-6 transition-colors duration-200 ${t.header}`}>
           <div className="relative w-72 sm:w-96">
             <Search className="absolute left-3.5 top-2.5 h-4 w-4 text-slate-400" />
             <input
@@ -599,7 +721,7 @@ export default function App() {
                 if (e.target.value && tab === 'overview') setTab('inventory');
               }}
               placeholder="Search products, orders, staff..."
-              className="w-full rounded-lg border border-slate-200 bg-slate-50 py-2 pl-10 pr-4 text-sm text-slate-900 placeholder-slate-400 outline-none focus:border-[#465fff] dark:border-[#243044] dark:bg-[#101828] dark:text-slate-200 dark:placeholder-slate-500"
+              className={`w-full rounded-lg border py-2 pl-10 pr-4 text-sm outline-none focus:border-[#465fff] ${t.input}`}
             />
           </div>
 
@@ -608,7 +730,7 @@ export default function App() {
             <div
               role="group"
               aria-label="Theme mode"
-              className="inline-flex items-center rounded-full border border-slate-200 bg-slate-100 p-1 dark:border-[#243044] dark:bg-[#101828]"
+              className={`inline-flex items-center rounded-full border p-1 ${t.toggleTrack}`}
             >
               <button
                 type="button"
@@ -653,10 +775,10 @@ export default function App() {
             <button
               onClick={syncStoreData}
               disabled={syncingStore}
-              className="flex items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-medium text-slate-600 transition hover:border-[#465fff] hover:text-slate-900 disabled:opacity-50 dark:border-[#243044] dark:bg-[#101828] dark:text-slate-300 dark:hover:text-white"
+              className={`flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-medium transition disabled:opacity-50 ${t.syncBtn}`}
               title="Pull latest products, orders & TCS shipments from asaan-karobar"
             >
-              <RefreshCw className={`h-3.5 w-3.5 ${syncingStore ? 'animate-spin text-[#465fff] dark:text-[#7592ff]' : ''}`} />
+              <RefreshCw className={`h-3.5 w-3.5 ${syncingStore ? `animate-spin ${t.accent}` : ''}`} />
               <span>{syncingStore ? 'Syncing...' : 'Sync Store'}</span>
             </button>
 
@@ -665,7 +787,7 @@ export default function App() {
                 refreshAll();
                 notify('Synced with Neon PostgreSQL');
               }}
-              className="flex h-9 w-9 items-center justify-center rounded-full border border-slate-200 bg-slate-50 text-slate-500 transition hover:text-slate-900 dark:border-[#243044] dark:bg-[#101828] dark:text-slate-400 dark:hover:text-white"
+              className={`flex h-9 w-9 items-center justify-center rounded-full border transition ${t.iconBtn}`}
               title="Refresh data"
             >
               <RefreshCw className="h-4 w-4" />
@@ -673,7 +795,7 @@ export default function App() {
 
             <button
               onClick={() => setTab('hiring')}
-              className="relative flex h-9 w-9 items-center justify-center rounded-full border border-slate-200 bg-slate-50 text-slate-500 transition hover:text-slate-900 dark:border-[#243044] dark:bg-[#101828] dark:text-slate-400 dark:hover:text-white"
+              className={`relative flex h-9 w-9 items-center justify-center rounded-full border transition ${t.iconBtn}`}
               title="Pending approvals"
             >
               <Bell className="h-4 w-4" />
@@ -682,13 +804,13 @@ export default function App() {
               )}
             </button>
 
-            <div className="flex items-center gap-2.5 border-l border-slate-200 dark:border-[#243044] pl-3">
-              <div className="flex h-9 w-9 items-center justify-center rounded-full bg-[#465fff]/15 text-xs font-semibold text-[#465fff] dark:bg-[#465fff]/20 dark:text-[#7592ff]">
+            <div className={`flex items-center gap-2.5 border-l pl-3 ${t.border}`}>
+              <div className={`flex h-9 w-9 items-center justify-center rounded-full text-xs font-semibold ${t.ceoBadge}`}>
                 CEO
               </div>
               <div className="hidden sm:block">
-                <p className="text-xs font-medium text-slate-900 dark:text-white">Owner Account</p>
-                <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                <p className={`text-xs font-medium ${t.heading}`}>Owner Account</p>
+                <p className={`text-[11px] ${t.muted}`}>
                   WhatsApp {overview?.greenApi?.connected ? 'Connected' : 'Syncing'}
                 </p>
               </div>
@@ -702,7 +824,7 @@ export default function App() {
             {loading ? (
               <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
                 {[1, 2, 3, 4].map((i) => (
-                  <div key={i} className="h-32 animate-pulse rounded-2xl bg-slate-200 dark:bg-[#171f2f]" />
+                  <div key={i} className={`h-32 animate-pulse rounded-2xl ${t.skeleton}`} />
                 ))}
               </div>
             ) : (
@@ -715,36 +837,36 @@ export default function App() {
                       <div className="xl:col-span-7 space-y-6">
                         <div className="grid gap-5 sm:grid-cols-2">
                           {/* KPI 1 */}
-                          <div className="rounded-2xl border border-slate-200 bg-white shadow-sm dark:border-[#243044] dark:bg-[#171f2f] dark:shadow-none p-5">
-                            <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-slate-100 text-slate-700 dark:bg-[#1e293b] dark:text-slate-200">
+                          <div className={`rounded-2xl border p-5 ${t.card}`}>
+                            <div className={`flex h-11 w-11 items-center justify-center rounded-xl ${t.iconBox}`}>
                               <TrendingUp className="h-5 w-5" />
                             </div>
                             <div className="mt-4 flex items-end justify-between">
                               <div>
-                                <p className="text-sm text-slate-500 dark:text-slate-400">Total Revenue</p>
-                                <h3 className="mt-1 text-2xl font-bold tracking-tight tabular-nums text-slate-900 dark:text-white">
+                                <p className={`text-sm ${t.muted}`}>Total Revenue</p>
+                                <h3 className={`mt-1 text-2xl font-bold tracking-tight tabular-nums ${t.heading}`}>
                                   PKR {(overview?.orders.revenue_pkr || 0).toLocaleString()}
                                 </h3>
                               </div>
-                              <span className="inline-flex items-center gap-0.5 rounded-full bg-emerald-500/10 px-2.5 py-0.5 text-xs font-medium text-emerald-600 dark:text-emerald-400">
+                              <span className={`inline-flex items-center gap-0.5 rounded-full px-2.5 py-0.5 text-xs font-medium ${t.emeraldPill}`}>
                                 <ArrowUpRight className="h-3.5 w-3.5" /> +14.2%
                               </span>
                             </div>
                           </div>
 
                           {/* KPI 2 */}
-                          <div className="rounded-2xl border border-slate-200 bg-white shadow-sm dark:border-[#243044] dark:bg-[#171f2f] dark:shadow-none p-5">
-                            <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-slate-100 text-slate-700 dark:bg-[#1e293b] dark:text-slate-200">
+                          <div className={`rounded-2xl border p-5 ${t.card}`}>
+                            <div className={`flex h-11 w-11 items-center justify-center rounded-xl ${t.iconBox}`}>
                               <Package className="h-5 w-5" />
                             </div>
                             <div className="mt-4 flex items-end justify-between">
                               <div>
-                                <p className="text-sm text-slate-500 dark:text-slate-400">Net Profit ({overview?.orders.margin_pct || 28}%)</p>
-                                <h3 className="mt-1 text-2xl font-bold tracking-tight tabular-nums text-slate-900 dark:text-white">
+                                <p className={`text-sm ${t.muted}`}>Net Profit ({overview?.orders.margin_pct || 28}%)</p>
+                                <h3 className={`mt-1 text-2xl font-bold tracking-tight tabular-nums ${t.heading}`}>
                                   PKR {(overview?.orders.profit_pkr || 0).toLocaleString()}
                                 </h3>
                               </div>
-                              <span className="inline-flex items-center gap-0.5 rounded-full bg-emerald-500/10 px-2.5 py-0.5 text-xs font-medium text-emerald-600 dark:text-emerald-400">
+                              <span className={`inline-flex items-center gap-0.5 rounded-full px-2.5 py-0.5 text-xs font-medium ${t.emeraldPill}`}>
                                 <ArrowUpRight className="h-3.5 w-3.5" /> +18.6%
                               </span>
                             </div>
@@ -752,10 +874,10 @@ export default function App() {
                         </div>
 
                         {/* Monthly Sales & Profit Bar Chart */}
-                        <div className="rounded-2xl border border-slate-200 bg-white shadow-sm dark:border-[#243044] dark:bg-[#171f2f] dark:shadow-none p-6">
+                        <div className={`rounded-2xl border p-6 ${t.card}`}>
                           <div className="mb-4 flex items-center justify-between">
-                            <h3 className="text-base font-semibold text-slate-900 dark:text-white">Monthly Revenue & Profit (PKR k)</h3>
-                            <span className="text-xs text-slate-500 dark:text-slate-400">Last 6 months</span>
+                            <h3 className={`text-base font-semibold ${t.heading}`}>Monthly Revenue & Profit (PKR k)</h3>
+                            <span className={`text-xs ${t.muted}`}>Last 6 months</span>
                           </div>
                           <div className="h-56 w-full">
                             <ResponsiveContainer width="100%" height="100%">
@@ -778,14 +900,14 @@ export default function App() {
                       </div>
 
                       {/* Right Column: TailAdmin Semi-Circle Target + Store & Staff Snapshot */}
-                      <div className="xl:col-span-5 flex flex-col justify-between rounded-2xl border border-slate-200 bg-white shadow-sm dark:border-[#243044] dark:bg-[#171f2f] dark:shadow-none p-6">
+                      <div className={`xl:col-span-5 flex flex-col justify-between rounded-2xl border p-6 ${t.card}`}>
                         <div>
                           <div className="flex items-start justify-between">
                             <div>
-                              <h3 className="text-base font-semibold text-slate-900 dark:text-white">Monthly Target</h3>
-                              <p className="text-xs text-slate-500 dark:text-slate-400">Profit & store performance</p>
+                              <h3 className={`text-base font-semibold ${t.heading}`}>Monthly Target</h3>
+                              <p className={`text-xs ${t.muted}`}>Profit & store performance</p>
                             </div>
-                            <span className="rounded-full bg-[#465fff]/10 text-[#465fff] dark:bg-[#465fff]/15 dark:text-[#7592ff] px-2.5 py-0.5 text-xs font-medium">
+                            <span className={`rounded-full px-2.5 py-0.5 text-xs font-medium ${t.accentBadge}`}>
                               {overview?.products.avg_rating || 4.85} ★ Rating
                             </span>
                           </div>
@@ -811,35 +933,35 @@ export default function App() {
                               />
                             </svg>
                             <div className="-mt-12 text-center">
-                              <p className="text-3xl font-bold text-slate-900 dark:text-white tabular-nums">{targetProgress}%</p>
-                              <span className="mt-1 inline-block rounded-full bg-emerald-500/10 px-2.5 py-0.5 text-xs font-medium text-emerald-600 dark:text-emerald-400">
+                              <p className={`text-3xl font-bold tabular-nums ${t.heading}`}>{targetProgress}%</p>
+                              <span className={`mt-1 inline-block rounded-full px-2.5 py-0.5 text-xs font-medium ${t.emeraldPill}`}>
                                 +10.4% vs last month
                               </span>
                             </div>
                           </div>
 
-                          <p className="mt-6 text-center text-xs leading-relaxed text-slate-500 dark:text-slate-400">
+                          <p className={`mt-6 text-center text-xs leading-relaxed ${t.muted}`}>
                             {overview?.orders.total_orders || 0} orders fulfilled across Pakistan with{' '}
                             {overview?.reviews.total_reviews || 0} verified reviews.
                           </p>
                         </div>
 
-                        <div className="mt-6 grid grid-cols-3 divide-x divide-slate-200 border-t border-slate-200 dark:divide-[#243044] dark:border-[#243044] pt-4 text-center">
+                        <div className={`mt-6 grid grid-cols-3 divide-x border-t pt-4 text-center ${t.divide} ${t.border}`}>
                           <div>
-                            <p className="text-xs text-slate-500 dark:text-slate-400">Staff Present</p>
-                            <p className="mt-1 text-base font-bold text-slate-900 dark:text-white tabular-nums">
+                            <p className={`text-xs ${t.muted}`}>Staff Present</p>
+                            <p className={`mt-1 text-base font-bold tabular-nums ${t.heading}`}>
                               {overview?.staff.present_today || 0}/{overview?.staff.total_staff || 0}
                             </p>
                           </div>
                           <div>
-                            <p className="text-xs text-slate-500 dark:text-slate-400">On Leave</p>
-                            <p className="mt-1 text-base font-bold text-amber-600 dark:text-amber-400 tabular-nums">
+                            <p className={`text-xs ${t.muted}`}>On Leave</p>
+                            <p className={`mt-1 text-base font-bold tabular-nums ${t.amber}`}>
                               {overview?.staff.on_leave_today || 0}
                             </p>
                           </div>
                           <div>
-                            <p className="text-xs text-slate-500 dark:text-slate-400">Stock Units</p>
-                            <p className="mt-1 text-base font-bold text-slate-900 dark:text-white tabular-nums">
+                            <p className={`text-xs ${t.muted}`}>Stock Units</p>
+                            <p className={`mt-1 text-base font-bold tabular-nums ${t.heading}`}>
                               {overview?.products.total_stock || 0}
                             </p>
                           </div>
@@ -849,13 +971,13 @@ export default function App() {
 
                     {/* Middle Row: City Revenue Area Chart + Pending Approvals */}
                     <div className="grid gap-6 xl:grid-cols-12">
-                      <div className="xl:col-span-7 rounded-2xl border border-slate-200 bg-white shadow-sm dark:border-[#243044] dark:bg-[#171f2f] dark:shadow-none p-6">
+                      <div className={`xl:col-span-7 rounded-2xl border p-6 ${t.card}`}>
                         <div className="mb-4 flex items-center justify-between">
                           <div>
-                            <h3 className="text-base font-semibold text-slate-900 dark:text-white">Revenue by City (PKR k)</h3>
-                            <p className="text-xs text-slate-500 dark:text-slate-400">Top delivery markets</p>
+                            <h3 className={`text-base font-semibold ${t.heading}`}>Revenue by City (PKR k)</h3>
+                            <p className={`text-xs ${t.muted}`}>Top delivery markets</p>
                           </div>
-                          <span className="text-xs text-slate-500 dark:text-slate-400">
+                          <span className={`text-xs ${t.muted}`}>
                             Avg Order: PKR {(overview?.orders.avg_order_value_pkr || 0).toLocaleString()}
                           </span>
                         </div>
@@ -890,13 +1012,13 @@ export default function App() {
                         </div>
                       </div>
 
-                      <div className="xl:col-span-5 rounded-2xl border border-slate-200 bg-white shadow-sm dark:border-[#243044] dark:bg-[#171f2f] dark:shadow-none p-6">
+                      <div className={`xl:col-span-5 rounded-2xl border p-6 ${t.card}`}>
                         <div className="mb-4 flex items-center justify-between">
-                          <h3 className="text-base font-semibold text-slate-900 dark:text-white">Owner Approvals</h3>
-                          <span className="text-xs font-medium text-[#465fff] dark:text-[#7592ff]">{totalPending} pending</span>
+                          <h3 className={`text-base font-semibold ${t.heading}`}>Owner Approvals</h3>
+                          <span className={`text-xs font-medium ${t.accent}`}>{totalPending} pending</span>
                         </div>
 
-                        <div className="divide-y divide-slate-200 dark:divide-[#243044]">
+                        <div className={`divide-y ${t.divide}`}>
                           {[
                             {
                               label: 'AI-Rated CVs',
@@ -931,10 +1053,10 @@ export default function App() {
                               className="flex w-full items-center justify-between py-3.5 text-left transition hover:opacity-80"
                             >
                               <div>
-                                <p className="text-sm font-medium text-slate-900 dark:text-white">{row.label}</p>
-                                <p className="text-xs text-slate-500 dark:text-slate-400">{row.sub}</p>
+                                <p className={`text-sm font-medium ${t.heading}`}>{row.label}</p>
+                                <p className={`text-xs ${t.muted}`}>{row.sub}</p>
                               </div>
-                              <ChevronRight className="h-4 w-4 text-slate-400 dark:text-slate-500" />
+                              <ChevronRight className={`h-4 w-4 ${t.subtle}`} />
                             </button>
                           ))}
                         </div>
@@ -942,11 +1064,11 @@ export default function App() {
                     </div>
 
                     {/* Recent Orders Table */}
-                    <div className="rounded-2xl border border-slate-200 bg-white shadow-sm dark:border-[#243044] dark:bg-[#171f2f] dark:shadow-none p-6">
-                      <h3 className="mb-4 text-base font-semibold text-slate-900 dark:text-white">Recent Orders</h3>
+                    <div className={`rounded-2xl border p-6 ${t.card}`}>
+                      <h3 className={`mb-4 text-base font-semibold ${t.heading}`}>Recent Orders</h3>
                       <div className="overflow-x-auto">
                         <table className="w-full text-left text-sm">
-                          <thead className="border-b border-slate-200 dark:border-[#243044] text-xs font-medium text-slate-500 dark:text-slate-400">
+                          <thead className={`border-b text-xs font-medium ${t.border} ${t.muted}`}>
                             <tr>
                               <th className="pb-3 pr-4">Order</th>
                               <th className="pb-3 pr-4">Customer</th>
@@ -957,19 +1079,19 @@ export default function App() {
                               <th className="pb-3">Status</th>
                             </tr>
                           </thead>
-                          <tbody className="divide-y divide-slate-200 dark:divide-[#243044]/70">
+                          <tbody className={`divide-y ${t.divideSoft}`}>
                             {orders.slice(0, 6).map((o) => (
                               <tr key={o.id}>
-                                <td className="py-3.5 pr-4 font-medium text-slate-900 dark:text-white">{o.order_number}</td>
-                                <td className="py-3.5 pr-4 text-slate-600 dark:text-slate-300">{o.customer_name}</td>
-                                <td className="py-3.5 pr-4 text-slate-500 dark:text-slate-400">{o.city}</td>
-                                <td className="py-3.5 pr-4 tabular-nums text-slate-700 dark:text-slate-200">PKR {o.total_pkr.toLocaleString()}</td>
-                                <td className="py-3.5 pr-4 tabular-nums text-emerald-600 dark:text-emerald-400">
+                                <td className={`py-3.5 pr-4 font-medium ${t.heading}`}>{o.order_number}</td>
+                                <td className={`py-3.5 pr-4 ${t.body}`}>{o.customer_name}</td>
+                                <td className={`py-3.5 pr-4 ${t.muted}`}>{o.city}</td>
+                                <td className={`py-3.5 pr-4 tabular-nums ${t.bodyStrong}`}>PKR {o.total_pkr.toLocaleString()}</td>
+                                <td className={`py-3.5 pr-4 tabular-nums ${t.emerald}`}>
                                   +PKR {Math.round(o.total_pkr * 0.28).toLocaleString()}
                                 </td>
-                                <td className="py-3.5 pr-4 font-mono text-xs text-[#465fff] dark:text-[#7592ff]">{o.tcs_tracking_id}</td>
+                                <td className={`py-3.5 pr-4 font-mono text-xs ${t.accent}`}>{o.tcs_tracking_id}</td>
                                 <td className="py-3.5">
-                                  <span className={`rounded-full px-2.5 py-0.5 text-xs font-medium ${badgeClass(o.status)}`}>
+                                  <span className={`rounded-full px-2.5 py-0.5 text-xs font-medium ${badgeClass(o.status, isDark)}`}>
                                     {o.status}
                                   </span>
                                 </td>
@@ -986,11 +1108,11 @@ export default function App() {
                 {tab === 'inventory' && (
                   <div className="space-y-5">
                     <div className="flex flex-wrap items-center justify-between gap-3">
-                      <div className="inline-flex rounded-lg border border-slate-200 bg-white dark:border-[#243044] dark:bg-[#171f2f] p-1">
+                      <div className={`inline-flex rounded-lg border p-1 ${t.card}`}>
                         <button
                           onClick={() => setInvView('stock')}
                           className={`rounded-md px-4 py-1.5 text-xs font-medium transition ${
-                            invView === 'stock' ? 'bg-[#465fff] text-white' : 'text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white'
+                            invView === 'stock' ? 'bg-[#465fff] text-white' : t.tabInactive
                           }`}
                         >
                           Stock ({products.length})
@@ -998,7 +1120,7 @@ export default function App() {
                         <button
                           onClick={() => setInvView('reviews')}
                           className={`rounded-md px-4 py-1.5 text-xs font-medium transition ${
-                            invView === 'reviews' ? 'bg-[#465fff] text-white' : 'text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white'
+                            invView === 'reviews' ? 'bg-[#465fff] text-white' : t.tabInactive
                           }`}
                         >
                           Reviews ({reviews.length})
@@ -1009,7 +1131,7 @@ export default function App() {
                         <select
                           value={categoryFilter}
                           onChange={(e) => setCategoryFilter(e.target.value)}
-                          className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs text-slate-700 outline-none focus:border-[#465fff] dark:border-[#243044] dark:bg-[#171f2f] dark:text-slate-200"
+                          className={`rounded-lg border px-3 py-2 text-xs outline-none focus:border-[#465fff] ${t.inputCard}`}
                         >
                           {categories.map((cat) => (
                             <option key={cat} value={cat}>
@@ -1021,40 +1143,68 @@ export default function App() {
                     </div>
 
                     {invView === 'stock' ? (
-                      <div className="rounded-2xl border border-slate-200 bg-white shadow-sm dark:border-[#243044] dark:bg-[#171f2f] dark:shadow-none p-6 overflow-x-auto">
+                      <div className={`rounded-2xl border p-6 overflow-x-auto ${t.card}`}>
                         <table className="w-full text-left text-sm">
-                          <thead className="border-b border-slate-200 dark:border-[#243044] text-xs font-medium text-slate-500 dark:text-slate-400">
+                          <thead className={`border-b text-xs font-medium ${t.border} ${t.muted}`}>
                             <tr>
                               <th className="pb-3 pr-4">Product</th>
                               <th className="pb-3 pr-4">Category</th>
                               <th className="pb-3 pr-4">Price</th>
                               <th className="pb-3 pr-4">Unit Profit</th>
                               <th className="pb-3 pr-4">Stock</th>
-                              <th className="pb-3">Rating</th>
+                              <th className="pb-3 pr-4">Rating</th>
+                              <th className="pb-3 text-right">Photo</th>
                             </tr>
                           </thead>
-                          <tbody className="divide-y divide-slate-200 dark:divide-[#243044]/70">
+                          <tbody className={`divide-y ${t.divideSoft}`}>
                             {filteredProducts.map((p) => (
                               <tr key={p.id}>
-                                <td className="py-3.5 pr-4 font-medium text-slate-900 dark:text-white">{p.name}</td>
-                                <td className="py-3.5 pr-4 text-slate-500 dark:text-slate-400">{p.category}</td>
-                                <td className="py-3.5 pr-4 tabular-nums text-slate-700 dark:text-slate-200">PKR {p.price_pkr.toLocaleString()}</td>
-                                <td className="py-3.5 pr-4 tabular-nums text-emerald-600 dark:text-emerald-400">
+                                <td className={`py-3.5 pr-4 font-medium ${t.heading}`}>
+                                  <div className="flex items-center gap-2.5">
+                                    {p.image_url && (
+                                      <img
+                                        src={p.image_url}
+                                        alt={p.name}
+                                        className="h-8 w-8 rounded-md object-cover shrink-0 border border-white/10"
+                                      />
+                                    )}
+                                    <span>{p.name}</span>
+                                  </div>
+                                </td>
+                                <td className={`py-3.5 pr-4 ${t.muted}`}>{p.category}</td>
+                                <td className={`py-3.5 pr-4 tabular-nums ${t.bodyStrong}`}>PKR {p.price_pkr.toLocaleString()}</td>
+                                <td className={`py-3.5 pr-4 tabular-nums ${t.emerald}`}>
                                   +PKR {Math.round(p.price_pkr * 0.28).toLocaleString()}
                                 </td>
                                 <td className="py-3.5 pr-4">
                                   <span
                                     className={`rounded-full px-2.5 py-0.5 text-xs font-medium ${
-                                      p.stock < 10
-                                        ? 'bg-amber-500/10 text-amber-600 dark:text-amber-400'
-                                        : 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400'
+                                      p.stock < 10 ? t.amberPill : t.emeraldPill
                                     }`}
                                   >
                                     {p.stock} units
                                   </span>
                                 </td>
-                                <td className="py-3.5 tabular-nums text-amber-600 dark:text-amber-400">
-                                  ★ {Number(p.rating).toFixed(2)} <span className="text-slate-400 dark:text-slate-500">({p.review_count})</span>
+                                <td className={`py-3.5 pr-4 tabular-nums ${t.amber}`}>
+                                  ★ {Number(p.rating).toFixed(2)} <span className={t.subtle}>({p.review_count})</span>
+                                </td>
+                                <td className="py-3.5 text-right">
+                                  <label className={`inline-flex cursor-pointer items-center gap-1 rounded-lg border px-2.5 py-1.5 text-[11px] font-medium transition ${t.cvBtnSecondary}`}>
+                                    <Upload className="h-3 w-3" />
+                                    <span>Upload Photo</span>
+                                    <input
+                                      type="file"
+                                      accept="image/*"
+                                      className="hidden"
+                                      onChange={(e) => {
+                                        const file = e.target.files?.[0];
+                                        if (file) {
+                                          uploadProductImage(p.id, file);
+                                          e.target.value = '';
+                                        }
+                                      }}
+                                    />
+                                  </label>
                                 </td>
                               </tr>
                             ))}
@@ -1064,15 +1214,15 @@ export default function App() {
                     ) : (
                       <div className="grid gap-4 md:grid-cols-2">
                         {reviews.map((r) => (
-                          <div key={r.id} className="rounded-2xl border border-slate-200 bg-white shadow-sm dark:border-[#243044] dark:bg-[#171f2f] dark:shadow-none p-5 space-y-2">
+                          <div key={r.id} className={`rounded-2xl border p-5 space-y-2 ${t.card}`}>
                             <div className="flex items-center justify-between">
-                              <span className="text-sm font-semibold text-slate-900 dark:text-white">{r.product_name}</span>
-                              <span className="flex items-center gap-1 text-xs text-amber-600 dark:text-amber-400">
-                                <Star className="h-3.5 w-3.5 fill-amber-500 dark:fill-amber-400" /> {r.rating}.0
+                              <span className={`text-sm font-semibold ${t.heading}`}>{r.product_name}</span>
+                              <span className={`flex items-center gap-1 text-xs ${t.amber}`}>
+                                <Star className={`h-3.5 w-3.5 ${t.starFill}`} /> {r.rating}.0
                               </span>
                             </div>
-                            <p className="text-sm text-slate-600 dark:text-slate-300">“{r.comment}”</p>
-                            <p className="text-xs text-slate-400 dark:text-slate-500">
+                            <p className={`text-sm ${t.body}`}>“{r.comment}”</p>
+                            <p className={`text-xs ${t.subtle}`}>
                               {r.customer_name} · {r.source}
                             </p>
                           </div>
@@ -1085,10 +1235,10 @@ export default function App() {
                 {/* TAB 3: 3-DAY MARKETING */}
                 {tab === 'marketing' && (
                   <div className="space-y-5">
-                    <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-slate-200 bg-white shadow-sm dark:border-[#243044] dark:bg-[#171f2f] dark:shadow-none p-5">
+                    <div className={`flex flex-wrap items-center justify-between gap-4 rounded-2xl border p-5 ${t.card}`}>
                       <div>
-                        <h3 className="text-base font-semibold text-slate-900 dark:text-white">3-Day Top 3 AI Marketing</h3>
-                        <p className="text-xs text-slate-500 dark:text-slate-400">
+                        <h3 className={`text-base font-semibold ${t.heading}`}>3-Day Top 3 AI Marketing</h3>
+                        <p className={`text-xs ${t.muted}`}>
                           Save the 3 product images & copy caption with verified reviews for Instagram or Facebook carousel upload.
                         </p>
                       </div>
@@ -1104,17 +1254,17 @@ export default function App() {
                       {campaigns.map((c) => (
                         <div
                           key={c.id}
-                          className="flex flex-col justify-between rounded-2xl border border-slate-200 bg-white shadow-sm dark:border-[#243044] dark:bg-[#171f2f] dark:shadow-none p-5 space-y-4"
+                          className={`flex flex-col justify-between rounded-2xl border p-5 space-y-4 ${t.card}`}
                         >
                           <div className="space-y-4">
                             <div className="flex items-start justify-between gap-3">
                               <div>
-                                <span className="text-xs text-[#465fff] dark:text-[#7592ff]">
+                                <span className={`text-xs ${t.accent}`}>
                                   {c.platform} · {c.scheduled_for}
                                 </span>
-                                <h4 className="mt-0.5 text-base font-semibold text-slate-900 dark:text-white">{c.title}</h4>
+                                <h4 className={`mt-0.5 text-base font-semibold ${t.heading}`}>{c.title}</h4>
                               </div>
-                              <span className={`rounded-full px-2.5 py-0.5 text-xs font-medium ${badgeClass(c.status)}`}>
+                              <span className={`rounded-full px-2.5 py-0.5 text-xs font-medium ${badgeClass(c.status, isDark)}`}>
                                 {c.status === 'published' ? 'Published' : 'Pending'}
                               </span>
                             </div>
@@ -1123,7 +1273,7 @@ export default function App() {
                               {(c.top_products_json || []).map((tp, idx) => (
                                 <div
                                   key={tp.name}
-                                  className="flex flex-col justify-between rounded-xl border border-slate-200 bg-slate-50 dark:border-[#243044] dark:bg-[#101828] p-2.5 text-xs"
+                                  className={`flex flex-col justify-between rounded-xl border p-2.5 text-xs ${t.recessed}`}
                                 >
                                   <div>
                                     <img
@@ -1131,10 +1281,10 @@ export default function App() {
                                       alt={tp.name}
                                       className="h-20 w-full rounded-lg object-cover"
                                     />
-                                    <p className="mt-2 truncate font-medium text-slate-900 dark:text-white">{tp.name}</p>
-                                    <p className="text-amber-600 dark:text-amber-400">★ {tp.rating}</p>
+                                    <p className={`mt-2 truncate font-medium ${t.heading}`}>{tp.name}</p>
+                                    <p className={t.amber}>★ {tp.rating}</p>
                                     {tp.top_review && (
-                                      <p className="mt-1.5 line-clamp-2 text-[10px] leading-snug text-slate-500 dark:text-slate-400">
+                                      <p className={`mt-1.5 line-clamp-2 text-[10px] leading-snug ${t.muted}`}>
                                         “{tp.top_review}”
                                       </p>
                                     )}
@@ -1146,7 +1296,7 @@ export default function App() {
                                         `${idx + 1}-${tp.name.toLowerCase().replace(/[^a-z0-9]+/g, '-')}.jpg`
                                       )
                                     }
-                                    className="mt-2 inline-flex w-full items-center justify-center gap-1 rounded-md border border-slate-200 py-1 text-[10px] text-slate-600 hover:bg-slate-100 hover:text-slate-900 dark:border-[#243044] dark:text-slate-300 dark:hover:bg-white/[0.05] dark:hover:text-white"
+                                    className={`mt-2 inline-flex w-full items-center justify-center gap-1 rounded-md border py-1 text-[10px] ${t.outlineBtnSubtle}`}
                                   >
                                     <Download className="h-2.5 w-2.5" /> Save Pic
                                   </button>
@@ -1154,23 +1304,23 @@ export default function App() {
                               ))}
                             </div>
 
-                            <p className="text-sm leading-relaxed text-slate-600 dark:text-slate-300">{c.caption}</p>
-                            <p className="text-xs text-[#465fff] dark:text-[#7592ff]">{c.hashtags}</p>
+                            <p className={`text-sm leading-relaxed ${t.body}`}>{c.caption}</p>
+                            <p className={`text-xs ${t.accent}`}>{c.hashtags}</p>
                           </div>
 
-                          <div className="flex flex-wrap gap-2 border-t border-slate-200 dark:border-[#243044] pt-4">
+                          <div className={`flex flex-wrap gap-2 border-t pt-4 ${t.border}`}>
                             <button
                               onClick={() => saveAllCampaignImages(c)}
-                              className="inline-flex items-center justify-center gap-1.5 rounded-lg border border-slate-200 px-3.5 py-2 text-xs font-medium text-slate-700 hover:bg-slate-100 dark:border-[#243044] dark:text-slate-200 dark:hover:bg-white/[0.04]"
+                              className={`inline-flex items-center justify-center gap-1.5 rounded-lg border px-3.5 py-2 text-xs font-medium ${t.outlineBtn}`}
                             >
                               <Download className="h-3.5 w-3.5" /> Save 3 Images
                             </button>
                             <button
                               onClick={() => copyCampaign(c)}
-                              className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-lg border border-slate-200 py-2 text-xs font-medium text-slate-700 hover:bg-slate-100 dark:border-[#243044] dark:text-slate-200 dark:hover:bg-white/[0.04]"
+                              className={`inline-flex flex-1 items-center justify-center gap-1.5 rounded-lg border py-2 text-xs font-medium ${t.outlineBtn}`}
                             >
                               {copiedId === c.id ? (
-                                <Check className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400" />
+                                <Check className={`h-3.5 w-3.5 ${t.emerald}`} />
                               ) : (
                                 <Copy className="h-3.5 w-3.5" />
                               )}
@@ -1195,37 +1345,37 @@ export default function App() {
                 {tab === 'attendance' && (
                   <div className="space-y-5">
                     <div className="grid gap-5 sm:grid-cols-3">
-                      <div className="rounded-2xl border border-slate-200 bg-white shadow-sm dark:border-[#243044] dark:bg-[#171f2f] dark:shadow-none p-5">
-                        <p className="text-xs text-slate-500 dark:text-slate-400">Present (Filtered)</p>
-                        <p className="mt-1.5 text-2xl font-bold text-emerald-600 dark:text-emerald-400 tabular-nums">
+                      <div className={`rounded-2xl border p-5 ${t.card}`}>
+                        <p className={`text-xs ${t.muted}`}>Present (Filtered)</p>
+                        <p className={`mt-1.5 text-2xl font-bold tabular-nums ${t.emerald}`}>
                           {filteredPresentCount}
                         </p>
                       </div>
-                      <div className="rounded-2xl border border-slate-200 bg-white shadow-sm dark:border-[#243044] dark:bg-[#171f2f] dark:shadow-none p-5">
-                        <p className="text-xs text-slate-500 dark:text-slate-400">On Leave (Filtered)</p>
-                        <p className="mt-1.5 text-2xl font-bold text-amber-600 dark:text-amber-400 tabular-nums">
+                      <div className={`rounded-2xl border p-5 ${t.card}`}>
+                        <p className={`text-xs ${t.muted}`}>On Leave (Filtered)</p>
+                        <p className={`mt-1.5 text-2xl font-bold tabular-nums ${t.amber}`}>
                           {filteredLeaveCount}
                         </p>
                       </div>
-                      <div className="rounded-2xl border border-slate-200 bg-white shadow-sm dark:border-[#243044] dark:bg-[#171f2f] dark:shadow-none p-5">
-                        <p className="text-xs text-slate-500 dark:text-slate-400">Records Shown / Total Staff</p>
-                        <p className="mt-1.5 text-2xl font-bold text-slate-900 dark:text-white tabular-nums">
+                      <div className={`rounded-2xl border p-5 ${t.card}`}>
+                        <p className={`text-xs ${t.muted}`}>Records Shown / Total Staff</p>
+                        <p className={`mt-1.5 text-2xl font-bold tabular-nums ${t.heading}`}>
                           {filteredAttendance.length}{' '}
-                          <span className="text-sm font-normal text-slate-500 dark:text-slate-400">/ {staffList.length} staff</span>
+                          <span className={`text-sm font-normal ${t.muted}`}>/ {staffList.length} staff</span>
                         </p>
                       </div>
                     </div>
 
-                    <div className="rounded-2xl border border-slate-200 bg-white shadow-sm dark:border-[#243044] dark:bg-[#171f2f] dark:shadow-none p-6 space-y-4">
+                    <div className={`rounded-2xl border p-6 space-y-4 ${t.card}`}>
                       <div className="flex flex-wrap items-center justify-between gap-3">
                         <div className="flex flex-wrap items-center gap-2">
-                          <div className="inline-flex rounded-lg border border-slate-200 bg-slate-50 dark:border-[#243044] dark:bg-[#101828] p-1">
+                          <div className={`inline-flex rounded-lg border p-1 ${t.recessed}`}>
                             {(['All', 'Present', 'On Leave'] as const).map((status) => (
                               <button
                                 key={status}
                                 onClick={() => setAttFilter(status)}
                                 className={`rounded-md px-3 py-1.5 text-xs font-medium ${
-                                  attFilter === status ? 'bg-[#465fff] text-white' : 'text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white'
+                                  attFilter === status ? 'bg-[#465fff] text-white' : t.tabInactive
                                 }`}
                               >
                                 {status}
@@ -1236,7 +1386,7 @@ export default function App() {
                           <select
                             value={attYear}
                             onChange={(e) => setAttYear(e.target.value)}
-                            className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-700 outline-none focus:border-[#465fff] dark:border-[#243044] dark:bg-[#101828] dark:text-slate-200"
+                            className={`rounded-lg border px-3 py-2 text-xs outline-none focus:border-[#465fff] ${t.input}`}
                           >
                             {attendanceYears.map((y) => (
                               <option key={y} value={y}>
@@ -1248,7 +1398,7 @@ export default function App() {
                           <select
                             value={attMonth}
                             onChange={(e) => setAttMonth(e.target.value)}
-                            className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-700 outline-none focus:border-[#465fff] dark:border-[#243044] dark:bg-[#101828] dark:text-slate-200"
+                            className={`rounded-lg border px-3 py-2 text-xs outline-none focus:border-[#465fff] ${t.input}`}
                           >
                             <option value="All">All Months</option>
                             <option value="12">December</option>
@@ -1260,7 +1410,7 @@ export default function App() {
                           <select
                             value={attDay}
                             onChange={(e) => setAttDay(e.target.value)}
-                            className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-700 outline-none focus:border-[#465fff] dark:border-[#243044] dark:bg-[#101828] dark:text-slate-200"
+                            className={`rounded-lg border px-3 py-2 text-xs outline-none focus:border-[#465fff] ${t.input}`}
                           >
                             {attendanceDays.map((d) => (
                               <option key={d} value={d}>
@@ -1272,7 +1422,7 @@ export default function App() {
 
                         <a
                           href={`${API}/attendance/export`}
-                          className="inline-flex items-center gap-2 rounded-lg border border-slate-200 bg-slate-50 px-4 py-2 text-xs font-medium text-slate-700 hover:border-slate-300 dark:border-[#243044] dark:bg-[#101828] dark:text-white dark:hover:border-slate-500"
+                          className={`inline-flex items-center gap-2 rounded-lg border px-4 py-2 text-xs font-medium ${t.outlineBtnLight}`}
                         >
                           <Download className="h-3.5 w-3.5" /> Export Excel (.xlsx)
                         </a>
@@ -1280,7 +1430,7 @@ export default function App() {
 
                       <div className="max-h-[460px] overflow-y-auto">
                         <table className="w-full text-left text-sm">
-                          <thead className="sticky top-0 bg-white dark:bg-[#171f2f] border-b border-slate-200 dark:border-[#243044] text-xs font-medium text-slate-500 dark:text-slate-400">
+                          <thead className={`sticky top-0 border-b text-xs font-medium ${t.stickyHead}`}>
                             <tr>
                               <th className="pb-3 pr-4">Staff Member</th>
                               <th className="pb-3 pr-4">Date</th>
@@ -1289,17 +1439,17 @@ export default function App() {
                               <th className="pb-3">Status</th>
                             </tr>
                           </thead>
-                          <tbody className="divide-y divide-slate-200 dark:divide-[#243044]/70">
+                          <tbody className={`divide-y ${t.divideSoft}`}>
                             {filteredAttendance.map((a) => (
                               <tr key={a.id}>
-                                <td className="py-3 pr-4 font-medium text-slate-900 dark:text-white">{a.staff_name}</td>
-                                <td className="py-3 pr-4 text-slate-500 dark:text-slate-400">{a.date_str}</td>
-                                <td className="py-3 pr-4 tabular-nums text-slate-600 dark:text-slate-300">
+                                <td className={`py-3 pr-4 font-medium ${t.heading}`}>{a.staff_name}</td>
+                                <td className={`py-3 pr-4 ${t.muted}`}>{a.date_str}</td>
+                                <td className={`py-3 pr-4 tabular-nums ${t.body}`}>
                                   {new Date(a.check_in_time).toLocaleTimeString()}
                                 </td>
-                                <td className="py-3 pr-4 text-xs text-slate-500 dark:text-slate-400">{a.method}</td>
+                                <td className={`py-3 pr-4 text-xs ${t.muted}`}>{a.method}</td>
                                 <td className="py-3">
-                                  <span className={`rounded-full px-2.5 py-0.5 text-xs font-medium ${badgeClass(a.status)}`}>
+                                  <span className={`rounded-full px-2.5 py-0.5 text-xs font-medium ${badgeClass(a.status, isDark)}`}>
                                     {a.status}
                                   </span>
                                 </td>
@@ -1315,11 +1465,11 @@ export default function App() {
                 {/* TAB 5: HIRING -> TRAINING -> ONBOARDING & FULL TEAM */}
                 {tab === 'hiring' && (
                   <div className="space-y-5">
-                    <div className="inline-flex flex-wrap gap-1 rounded-lg border border-slate-200 bg-white dark:border-[#243044] dark:bg-[#171f2f] p-1">
+                    <div className={`inline-flex flex-wrap gap-1 rounded-lg border p-1 ${t.card}`}>
                       <button
                         onClick={() => setHrStage('hiring')}
                         className={`inline-flex items-center gap-2 rounded-md px-4 py-2 text-xs font-medium ${
-                          hrStage === 'hiring' ? 'bg-[#465fff] text-white' : 'text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white'
+                          hrStage === 'hiring' ? 'bg-[#465fff] text-white' : t.tabInactive
                         }`}
                       >
                         <Briefcase className="h-3.5 w-3.5" /> 1. Hiring CVs ({hiringList.length})
@@ -1327,7 +1477,7 @@ export default function App() {
                       <button
                         onClick={() => setHrStage('training')}
                         className={`inline-flex items-center gap-2 rounded-md px-4 py-2 text-xs font-medium ${
-                          hrStage === 'training' ? 'bg-[#465fff] text-white' : 'text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white'
+                          hrStage === 'training' ? 'bg-[#465fff] text-white' : t.tabInactive
                         }`}
                       >
                         <GraduationCap className="h-3.5 w-3.5" /> 2. Training Reports ({trainingList.length})
@@ -1335,7 +1485,7 @@ export default function App() {
                       <button
                         onClick={() => setHrStage('onboarded')}
                         className={`inline-flex items-center gap-2 rounded-md px-4 py-2 text-xs font-medium ${
-                          hrStage === 'onboarded' ? 'bg-[#465fff] text-white' : 'text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white'
+                          hrStage === 'onboarded' ? 'bg-[#465fff] text-white' : t.tabInactive
                         }`}
                       >
                         <UserCheck className="h-3.5 w-3.5" /> 3. Onboarding & Team ({staffList.length + trainingList.length})
@@ -1347,28 +1497,28 @@ export default function App() {
                         {hiringList.map((c) => (
                           <div
                             key={c.id}
-                            className="flex flex-col justify-between rounded-2xl border border-slate-200 bg-white shadow-sm dark:border-[#243044] dark:bg-[#171f2f] dark:shadow-none p-5 space-y-4"
+                            className={`flex flex-col justify-between rounded-2xl border p-5 space-y-4 ${t.card}`}
                           >
                             <div className="space-y-3">
                               <div className="flex items-start justify-between gap-3">
                                 <div>
-                                  <h3 className="text-base font-semibold text-slate-900 dark:text-white">{c.name}</h3>
-                                  <p className="text-xs text-slate-500 dark:text-slate-400">
+                                  <h3 className={`text-base font-semibold ${t.heading}`}>{c.name}</h3>
+                                  <p className={`text-xs ${t.muted}`}>
                                     {c.role_applied} · {c.phone}
                                   </p>
                                 </div>
-                                <span className="rounded-md bg-[#465fff]/10 text-[#465fff] dark:bg-[#465fff]/15 dark:text-[#7592ff] px-2.5 py-1 text-xs font-semibold tabular-nums">
+                                <span className={`rounded-md px-2.5 py-1 text-xs font-semibold tabular-nums ${t.accentBadge}`}>
                                   AI {c.ai_score}/100
                                 </span>
                               </div>
 
-                              <p className="text-sm text-slate-600 dark:text-slate-300">{c.ai_summary}</p>
+                              <p className={`text-sm ${t.body}`}>{c.ai_summary}</p>
 
                               <a
                                 href={`${API}/candidates/${c.id}/cv.pdf`}
                                 target="_blank"
                                 rel="noreferrer"
-                                className="inline-flex items-center gap-2 rounded-lg border border-slate-200 bg-slate-50 px-3.5 py-2 text-xs font-medium text-[#465fff] transition hover:border-[#465fff] dark:border-[#243044] dark:bg-[#101828] dark:text-[#7592ff]"
+                                className={`inline-flex items-center gap-2 rounded-lg border px-3.5 py-2 text-xs font-medium transition ${t.cvBtn}`}
                               >
                                 <FileText className="h-3.5 w-3.5" />
                                 <span>View Full CV (PDF)</span>
@@ -1377,7 +1527,7 @@ export default function App() {
                             </div>
 
                             {c.stage === 'HIRING_REVIEW' ? (
-                              <div className="flex gap-2 border-t border-slate-200 dark:border-[#243044] pt-4">
+                              <div className={`flex gap-2 border-t pt-4 ${t.border}`}>
                                 <button
                                   onClick={() => decideCandidate(c.id, 'select_training', c.name)}
                                   className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-lg bg-[#465fff] py-2 text-xs font-medium text-white hover:bg-[#3a52eb]"
@@ -1386,13 +1536,13 @@ export default function App() {
                                 </button>
                                 <button
                                   onClick={() => decideCandidate(c.id, 'reject', c.name)}
-                                  className="inline-flex items-center justify-center gap-1.5 rounded-lg border border-slate-200 px-4 py-2 text-xs font-medium text-rose-600 hover:bg-rose-500/10 dark:border-[#243044] dark:text-rose-400"
+                                  className={`inline-flex items-center justify-center gap-1.5 rounded-lg border px-4 py-2 text-xs font-medium ${t.roseBtn}`}
                                 >
                                   <XCircle className="h-3.5 w-3.5" /> Reject
                                 </button>
                               </div>
                             ) : (
-                              <span className="w-fit rounded-full bg-rose-500/10 px-2.5 py-1 text-xs text-rose-600 dark:text-rose-400">
+                              <span className={`w-fit rounded-full px-2.5 py-1 text-xs ${t.rosePill}`}>
                                 Rejected
                               </span>
                             )}
@@ -1404,22 +1554,20 @@ export default function App() {
                     {hrStage === 'training' && (
                       <div className="space-y-4">
                         {trainingList.map((c) => (
-                          <div key={c.id} className="rounded-2xl border border-slate-200 bg-white shadow-sm dark:border-[#243044] dark:bg-[#171f2f] dark:shadow-none p-5 space-y-4">
+                          <div key={c.id} className={`rounded-2xl border p-5 space-y-4 ${t.card}`}>
                             <div className="flex flex-wrap items-center justify-between gap-4">
                               <div>
                                 <div className="flex items-center gap-2.5">
-                                  <h3 className="text-base font-semibold text-slate-900 dark:text-white">{c.name}</h3>
+                                  <h3 className={`text-base font-semibold ${t.heading}`}>{c.name}</h3>
                                   <span
                                     className={`rounded-full px-2.5 py-0.5 text-xs font-medium ${
-                                      c.stage === 'TRAINING_COMPLETE'
-                                        ? 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400'
-                                        : 'bg-amber-500/10 text-amber-600 dark:text-amber-400'
+                                      c.stage === 'TRAINING_COMPLETE' ? t.emeraldPill : t.amberPill
                                     }`}
                                   >
                                     Courses: {c.training_score}%
                                   </span>
                                 </div>
-                                <p className="text-xs text-slate-500 dark:text-slate-400">
+                                <p className={`text-xs ${t.muted}`}>
                                   {c.role_applied} · AI CV: {c.ai_score}/100
                                 </p>
                               </div>
@@ -1429,7 +1577,7 @@ export default function App() {
                                   href={`${API}/candidates/${c.id}/cv.pdf`}
                                   target="_blank"
                                   rel="noreferrer"
-                                  className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 px-3.5 py-2 text-xs font-medium text-slate-600 hover:text-slate-900 dark:border-[#243044] dark:text-slate-300 dark:hover:text-white"
+                                  className={`inline-flex items-center gap-1.5 rounded-lg border px-3.5 py-2 text-xs font-medium ${t.cvBtnSecondary}`}
                                 >
                                   <FileText className="h-3.5 w-3.5" /> CV PDF
                                 </a>
@@ -1441,7 +1589,7 @@ export default function App() {
                                 </button>
                                 <button
                                   onClick={() => decideCandidate(c.id, 'reject', c.name)}
-                                  className="rounded-lg border border-slate-200 px-4 py-2 text-xs font-medium text-rose-600 hover:bg-rose-500/10 dark:border-[#243044] dark:text-rose-400"
+                                  className={`rounded-lg border px-4 py-2 text-xs font-medium ${t.roseBtn}`}
                                 >
                                   Decline
                                 </button>
@@ -1455,9 +1603,7 @@ export default function App() {
                                   <div
                                     key={course}
                                     className={`rounded-xl border p-3 text-xs ${
-                                      passed
-                                        ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:border-emerald-500/25 dark:bg-emerald-500/10 dark:text-emerald-300'
-                                        : 'border-slate-200 bg-slate-50 text-slate-500 dark:border-[#243044] dark:bg-[#101828] dark:text-slate-400'
+                                      passed ? t.coursePassed : t.coursePending
                                     }`}
                                   >
                                     <p className="font-medium">{course}</p>
@@ -1473,7 +1619,7 @@ export default function App() {
 
                     {hrStage === 'onboarded' && (
                       <div className="space-y-4">
-                        <div className="inline-flex flex-wrap gap-1 rounded-lg border border-slate-200 bg-white dark:border-[#243044] dark:bg-[#171f2f] p-1">
+                        <div className={`inline-flex flex-wrap gap-1 rounded-lg border p-1 ${t.card}`}>
                           {[
                             { id: 'all', label: `All Team (${staffList.length + trainingList.length})` },
                             { id: 'existing', label: `Existing Staff (${staffList.filter((s) => !s.onboarded_from_candidate_id).length})` },
@@ -1484,7 +1630,7 @@ export default function App() {
                               key={f.id}
                               onClick={() => setRosterFilter(f.id as 'all' | 'existing' | 'new' | 'intermediate')}
                               className={`rounded-md px-3 py-1.5 text-xs font-medium ${
-                                rosterFilter === f.id ? 'bg-[#465fff] text-white' : 'text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white'
+                                rosterFilter === f.id ? 'bg-[#465fff] text-white' : t.tabInactive
                               }`}
                             >
                               {f.label}
@@ -1492,9 +1638,9 @@ export default function App() {
                           ))}
                         </div>
 
-                        <div className="rounded-2xl border border-slate-200 bg-white shadow-sm dark:border-[#243044] dark:bg-[#171f2f] dark:shadow-none p-6 overflow-x-auto">
+                        <div className={`rounded-2xl border p-6 overflow-x-auto ${t.card}`}>
                           <table className="w-full text-left text-sm">
-                            <thead className="border-b border-slate-200 dark:border-[#243044] text-xs font-medium text-slate-500 dark:text-slate-400">
+                            <thead className={`border-b text-xs font-medium ${t.border} ${t.muted}`}>
                               <tr>
                                 <th className="pb-3 pr-4">Employee</th>
                                 <th className="pb-3 pr-4">Role</th>
@@ -1503,7 +1649,7 @@ export default function App() {
                                 <th className="pb-3">Stage</th>
                               </tr>
                             </thead>
-                            <tbody className="divide-y divide-slate-200 dark:divide-[#243044]/70">
+                            <tbody className={`divide-y ${t.divideSoft}`}>
                               {(rosterFilter === 'all' || rosterFilter === 'existing' || rosterFilter === 'new') &&
                                 staffList
                                   .filter((s) => {
@@ -1517,18 +1663,16 @@ export default function App() {
                                     return (
                                       <tr key={`staff-${s.id}`}>
                                         <td className="py-3 pr-4">
-                                          <p className="font-medium text-slate-900 dark:text-white">{s.name}</p>
-                                          <p className="text-xs text-slate-400 dark:text-slate-500">{s.employee_code}</p>
+                                          <p className={`font-medium ${t.heading}`}>{s.name}</p>
+                                          <p className={`text-xs ${t.subtle}`}>{s.employee_code}</p>
                                         </td>
-                                        <td className="py-3 pr-4 text-slate-600 dark:text-slate-300">{s.role}</td>
-                                        <td className="py-3 pr-4 text-slate-500 dark:text-slate-400">{s.department}</td>
-                                        <td className="py-3 pr-4 text-xs text-slate-500 dark:text-slate-400">{s.phone}</td>
+                                        <td className={`py-3 pr-4 ${t.body}`}>{s.role}</td>
+                                        <td className={`py-3 pr-4 ${t.muted}`}>{s.department}</td>
+                                        <td className={`py-3 pr-4 text-xs ${t.muted}`}>{s.phone}</td>
                                         <td className="py-3">
                                           <span
                                             className={`rounded-full px-2.5 py-0.5 text-xs font-medium ${
-                                              isNew
-                                                ? 'bg-[#465fff]/10 text-[#465fff] dark:bg-[#465fff]/15 dark:text-[#7592ff]'
-                                                : 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400'
+                                              isNew ? t.accentBadge : t.emeraldPill
                                             }`}
                                           >
                                             {isNew ? 'New Hire' : 'Existing Staff'}
@@ -1542,14 +1686,14 @@ export default function App() {
                                 trainingList.map((c) => (
                                   <tr key={`train-${c.id}`}>
                                     <td className="py-3 pr-4">
-                                      <p className="font-medium text-slate-900 dark:text-white">{c.name}</p>
-                                      <p className="text-xs text-slate-400 dark:text-slate-500">Trainee · {c.training_score}% complete</p>
+                                      <p className={`font-medium ${t.heading}`}>{c.name}</p>
+                                      <p className={`text-xs ${t.subtle}`}>Trainee · {c.training_score}% complete</p>
                                     </td>
-                                    <td className="py-3 pr-4 text-slate-600 dark:text-slate-300">{c.role_applied}</td>
-                                    <td className="py-3 pr-4 text-slate-500 dark:text-slate-400">Training Academy</td>
-                                    <td className="py-3 pr-4 text-xs text-slate-500 dark:text-slate-400">{c.phone}</td>
+                                    <td className={`py-3 pr-4 ${t.body}`}>{c.role_applied}</td>
+                                    <td className={`py-3 pr-4 ${t.muted}`}>Training Academy</td>
+                                    <td className={`py-3 pr-4 text-xs ${t.muted}`}>{c.phone}</td>
                                     <td className="py-3">
-                                      <span className="rounded-full bg-amber-500/10 px-2.5 py-0.5 text-xs font-medium text-amber-600 dark:text-amber-400">
+                                      <span className={`rounded-full px-2.5 py-0.5 text-xs font-medium ${t.amberPill}`}>
                                         Intermediate
                                       </span>
                                     </td>
@@ -1567,12 +1711,12 @@ export default function App() {
                 {tab === 'whatsapp' && (
                   <div className="space-y-4">
                     <div className="flex flex-wrap items-center justify-between gap-3">
-                      <p className="text-xs text-slate-500 dark:text-slate-400">
+                      <p className={`text-xs ${t.muted}`}>
                         Pending AI drafts requiring approval ({messages.filter((m) => m.status !== 'sent').length})
                       </p>
                       <button
                         onClick={() => setShowSim((v) => !v)}
-                        className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3.5 py-2 text-xs font-medium text-slate-700 hover:border-slate-300 dark:border-[#243044] dark:bg-[#171f2f] dark:text-white dark:hover:border-slate-500"
+                        className={`inline-flex items-center gap-1.5 rounded-lg border px-3.5 py-2 text-xs font-medium ${t.outlineBtnCard}`}
                       >
                         <SlidersHorizontal className="h-3.5 w-3.5" />
                         {showSim ? 'Hide Test' : 'Test Message'}
@@ -1582,18 +1726,18 @@ export default function App() {
                     {showSim && (
                       <form
                         onSubmit={simulateWhatsApp}
-                        className="grid gap-3 rounded-2xl border border-slate-200 bg-white shadow-sm dark:border-[#243044] dark:bg-[#171f2f] dark:shadow-none p-4 md:grid-cols-5"
+                        className={`grid gap-3 rounded-2xl border p-4 md:grid-cols-5 ${t.card}`}
                       >
                         <input
                           value={simSender}
                           onChange={(e) => setSimSender(e.target.value)}
                           placeholder="Sender"
-                          className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-900 placeholder-slate-400 outline-none focus:border-[#465fff] dark:border-[#243044] dark:bg-[#101828] dark:text-slate-200 dark:placeholder-slate-500"
+                          className={`rounded-lg border px-3 py-2 text-xs outline-none focus:border-[#465fff] ${t.input}`}
                         />
                         <select
                           value={simType}
                           onChange={(e) => setSimType(e.target.value as 'text' | 'audio' | 'document')}
-                          className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-900 outline-none focus:border-[#465fff] dark:border-[#243044] dark:bg-[#101828] dark:text-slate-200"
+                          className={`rounded-lg border px-3 py-2 text-xs outline-none focus:border-[#465fff] ${t.input}`}
                         >
                           <option value="text">Text (EN/Urdu)</option>
                           <option value="audio">Voice Note</option>
@@ -1603,7 +1747,7 @@ export default function App() {
                           value={simText}
                           onChange={(e) => setSimText(e.target.value)}
                           placeholder="Message..."
-                          className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-900 placeholder-slate-400 outline-none focus:border-[#465fff] dark:border-[#243044] dark:bg-[#101828] dark:text-slate-200 dark:placeholder-slate-500 md:col-span-2"
+                          className={`rounded-lg border px-3 py-2 text-xs outline-none focus:border-[#465fff] md:col-span-2 ${t.input}`}
                         />
                         <button
                           type="submit"
@@ -1619,23 +1763,39 @@ export default function App() {
                       {messages.map((m) => (
                         <div
                           key={m.id}
-                          className="rounded-2xl border border-slate-200 bg-white shadow-sm dark:border-[#243044] dark:bg-[#171f2f] dark:shadow-none p-4 space-y-2.5"
+                          className={`rounded-2xl border p-4 space-y-2.5 ${t.card}`}
                         >
                           <div className="flex items-center justify-between gap-2">
                             <div className="flex items-center gap-2">
-                              <span className="text-sm font-semibold text-slate-900 dark:text-white">{m.sender_name}</span>
-                              {m.message_type === 'audio' && <Mic className="h-3.5 w-3.5 text-slate-500 dark:text-slate-400" />}
-                              {m.message_type === 'document' && <FileText className="h-3.5 w-3.5 text-slate-500 dark:text-slate-400" />}
-                              <span className="rounded-md bg-[#465fff]/10 px-2 py-0.5 text-[11px] font-medium text-[#465fff] dark:bg-[#465fff]/15 dark:text-[#7592ff]">
+                              <span className={`text-sm font-semibold ${t.heading}`}>{m.sender_name}</span>
+                              {m.message_type === 'audio' && <Mic className={`h-3.5 w-3.5 ${t.muted}`} />}
+                              {m.message_type === 'document' && <FileText className={`h-3.5 w-3.5 ${t.muted}`} />}
+                              <span className={`rounded-md px-2 py-0.5 text-[11px] font-medium ${t.accentBadge}`}>
                                 {m.detected_intent}
                               </span>
                             </div>
-                            <span className={`rounded-full px-2.5 py-0.5 text-[11px] font-medium ${badgeClass(m.status)}`}>
+                            <span className={`rounded-full px-2.5 py-0.5 text-[11px] font-medium ${badgeClass(m.status, isDark)}`}>
                               {m.status === 'sent' ? 'Sent' : 'Pending'}
                             </span>
                           </div>
 
-                          <p className="text-sm text-slate-600 dark:text-slate-300">{m.transcript || m.raw_text}</p>
+                          <p className={`text-sm ${t.body}`}>{m.transcript || m.raw_text}</p>
+
+                          {m.media_url && m.message_type === 'audio' && (
+                            <audio controls src={m.media_url} className="h-8 w-full max-w-sm" />
+                          )}
+                          {m.media_url && m.message_type === 'document' && (
+                            <a
+                              href={m.media_url}
+                              target="_blank"
+                              rel="noreferrer"
+                              className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-medium transition ${t.cvBtnSecondary}`}
+                            >
+                              <FileText className="h-3.5 w-3.5" />
+                              <span>View Attachment</span>
+                              <ExternalLink className="h-3 w-3" />
+                            </a>
+                          )}
 
                           {m.status !== 'sent' ? (
                             <div className="flex flex-col gap-2 sm:flex-row sm:items-end">
@@ -1643,7 +1803,7 @@ export default function App() {
                                 rows={2}
                                 value={draftEdits[m.id] ?? m.ai_draft_reply}
                                 onChange={(e) => setDraftEdits((prev) => ({ ...prev, [m.id]: e.target.value }))}
-                                className="flex-1 rounded-xl border border-slate-200 bg-slate-50 p-2.5 text-xs text-slate-700 outline-none focus:border-[#465fff] dark:border-[#243044] dark:bg-[#101828] dark:text-slate-200"
+                                className={`flex-1 rounded-xl border p-2.5 text-xs outline-none focus:border-[#465fff] ${t.input}`}
                               />
                               <button
                                 onClick={() => approveWhatsApp(m)}
@@ -1653,7 +1813,7 @@ export default function App() {
                               </button>
                             </div>
                           ) : (
-                            <p className="text-xs text-slate-400 dark:text-slate-500 truncate">Replied: {m.ai_draft_reply}</p>
+                            <p className={`text-xs truncate ${t.subtle}`}>Replied: {m.ai_draft_reply}</p>
                           )}
                         </div>
                       ))}
@@ -1667,7 +1827,7 @@ export default function App() {
       </div>
 
       {toast && (
-        <div className="fixed bottom-5 right-5 z-50 flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-xs font-medium text-emerald-600 shadow-lg dark:border-[#243044] dark:bg-[#171f2f] dark:text-emerald-400 dark:shadow-xl">
+        <div className={`fixed bottom-5 right-5 z-50 flex items-center gap-2 rounded-xl border px-4 py-2.5 text-xs font-medium ${t.toast}`}>
           <CheckCircle2 className="h-4 w-4" />
           <span>{toast}</span>
         </div>
