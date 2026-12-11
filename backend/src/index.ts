@@ -71,6 +71,20 @@ app.get('/api/health', async (_req, res) => {
   }
 });
 
+async function refreshProductImage(p: Record<string, unknown>): Promise<Record<string, unknown>> {
+  if (!isS3Enabled() || !p.image_url) return p;
+  try {
+    const key = extractS3KeyFromUrl(String(p.image_url));
+    if (key) {
+      const freshUrl = await getPresignedUrl(key);
+      return { ...p, image_url: freshUrl };
+    }
+  } catch (err) {
+    console.error('[Storage] Failed to refresh product image URL:', err);
+  }
+  return p;
+}
+
 function enrichProduct(p: Record<string, unknown>) {
   return {
     ...p,
@@ -122,7 +136,10 @@ app.get('/api/products', async (req, res) => {
         String(p.tagline).toLowerCase().includes(search);
       return matchesCat && matchesSearch;
     });
-    res.json({ products: filtered.map(enrichProduct), categories });
+    const enriched = await Promise.all(
+      filtered.map(async (p: Record<string, unknown>) => enrichProduct(await refreshProductImage(p)))
+    );
+    res.json({ products: enriched, categories });
   } catch (err) {
     res.status(500).json({ error: err instanceof Error ? err.message : 'Failed to load products' });
   }
@@ -133,8 +150,9 @@ app.get('/api/products/:slugOrId', async (req, res) => {
     const prod = await resolveProductRow(String(req.params.slugOrId || '').trim());
     if (!prod) return res.status(404).json({ error: 'Product not found' });
     const revRes = await query('SELECT * FROM reviews WHERE product_id = $1 ORDER BY created_at DESC', [prod.id]);
+    const refreshedProd = await refreshProductImage(prod);
     res.json({
-      product: enrichProduct(prod),
+      product: enrichProduct(refreshedProd),
       reviews: revRes.rows.map(enrichReview),
     });
   } catch (err) {
