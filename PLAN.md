@@ -1,4 +1,4 @@
-# Karobar, Redefined — Hackathon Master Plan
+n# Karobar, Redefined — Hackathon Master Plan
 
 ## Core Architecture
 - **Single Input Channel:** WhatsApp via **Green API** (1 instance, 2-chat free trial):
