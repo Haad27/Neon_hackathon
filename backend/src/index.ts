@@ -75,7 +75,11 @@ function enrichProduct(p: Record<string, unknown>) {
   return {
     ...p,
     title: p.name,
+    price_pkr: Number(p.price_pkr || 0),
     price: Number(p.price_pkr || 0),
+    stock: Number(p.stock || 0),
+    rating: Number(p.rating || 4.8),
+    review_count: Number(p.review_count || 0),
     reviewCount: Number(p.review_count || 0),
     images: p.image_url ? [String(p.image_url)] : [],
   };
@@ -84,6 +88,7 @@ function enrichProduct(p: Record<string, unknown>) {
 function enrichReview(r: Record<string, unknown>) {
   return {
     ...r,
+    rating: Number(r.rating || 5),
     customerName: r.customer_name,
     body: r.comment,
     createdAt: r.created_at,
