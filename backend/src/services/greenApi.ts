@@ -258,9 +258,8 @@ function endpoint(method: string, suffix = ''): string {
 
 async function ensureWebhookSettings(): Promise<void> {
   if (webhookSettingsApplied || !API_TOKEN) return;
-  webhookSettingsApplied = true;
   try {
-    await fetch(endpoint('setSettings'), {
+    const res = await fetch(endpoint('setSettings'), {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
@@ -269,8 +268,13 @@ async function ensureWebhookSettings(): Promise<void> {
         outgoingMessageWebhook: 'yes',
       }),
     });
-  } catch {
-    // Ignore if instance does not support setSettings or is temporarily unreachable
+    if (res.ok) {
+      webhookSettingsApplied = true;
+    } else {
+      console.warn(`[WhatsApp] setSettings returned HTTP ${res.status}`);
+    }
+  } catch (err) {
+    console.warn('[WhatsApp] setSettings failed:', err instanceof Error ? err.message : err);
   }
 }
 
@@ -328,7 +332,11 @@ export function getGreenApiStatus() {
 }
 
 export async function sendWhatsAppMessage(chatId: string, message: string): Promise<{ sent: boolean; idMessage?: string; note?: string }> {
-  const target = chatId && chatId !== 'demo-group' ? chatId : cachedGroupChatId;
+  let target = chatId && chatId.includes('@') ? chatId : cachedGroupChatId;
+  if (!target && API_TOKEN) {
+    await refreshGreenApiState(true);
+    target = cachedGroupChatId;
+  }
   if (!target || !API_TOKEN) {
     return {
       sent: false,
@@ -341,11 +349,21 @@ export async function sendWhatsAppMessage(chatId: string, message: string): Prom
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ chatId: target, message }),
     });
-    const data = (await res.json()) as { idMessage?: string };
-    if (res.ok && data.idMessage) {
+    const rawText = await res.text();
+    let data: { idMessage?: string } = {};
+    try {
+      data = JSON.parse(rawText) as { idMessage?: string };
+    } catch {
+      // Non-JSON error response
+    }
+    if (!res.ok) {
+      console.error(`[WhatsApp] sendMessage failed (HTTP ${res.status}): ${rawText}`);
+      return { sent: false, note: `HTTP ${res.status}: ${rawText}` };
+    }
+    if (data.idMessage) {
       recordSentMessageId(data.idMessage);
     }
-    return { sent: res.ok, idMessage: data.idMessage };
+    return { sent: true, idMessage: data.idMessage };
   } catch (err) {
     return { sent: false, note: err instanceof Error ? err.message : 'Send failed' };
   }
@@ -453,7 +471,10 @@ async function createAutomatedOrder(params: {
 async function processSingleNotification(): Promise<boolean> {
   if (!API_TOKEN) return false;
   const res = await fetch(endpoint('receiveNotification', '?receiveTimeout=5'));
-  if (!res.ok) return false;
+  if (!res.ok) {
+    console.error(`[WhatsApp] receiveNotification failed (HTTP ${res.status})`);
+    throw new Error(`receiveNotification HTTP ${res.status}`);
+  }
   const payload = (await res.json()) as {
     receiptId?: number;
     body?: {
@@ -742,9 +763,11 @@ async function processSingleNotification(): Promise<boolean> {
 export function startGreenApiPolling(): void {
   if (isPolling) return;
   isPolling = true;
-  refreshGreenApiState(true).catch(() => undefined);
 
   const pollLoop = async () => {
+    await refreshGreenApiState(true).catch((err) =>
+      console.error('[WhatsApp] Initial state refresh failed:', err)
+    );
     while (isPolling) {
       if (!pollInFlight) {
         pollInFlight = true;
@@ -753,7 +776,8 @@ export function startGreenApiPolling(): void {
           if (!hadMessage) {
             await new Promise((r) => setTimeout(r, 250));
           }
-        } catch {
+        } catch (err) {
+          console.error('[WhatsApp] Poll error:', err);
           await new Promise((r) => setTimeout(r, 1500));
         } finally {
           pollInFlight = false;
