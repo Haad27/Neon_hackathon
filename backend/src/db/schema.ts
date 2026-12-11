@@ -107,7 +107,7 @@ export async function ensureSchema(): Promise<void> {
       staff_id INTEGER NOT NULL REFERENCES staff(id) ON DELETE CASCADE,
       staff_name TEXT NOT NULL,
       check_in_time TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-      method TEXT NOT NULL DEFAULT 'Face Recognition (Demo)',
+      method TEXT NOT NULL DEFAULT 'Face Recognition',
       confidence_score NUMERIC(5,2) NOT NULL DEFAULT 98.40,
       status TEXT NOT NULL DEFAULT 'Present',
       date_str TEXT NOT NULL

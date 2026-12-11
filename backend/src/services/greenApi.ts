@@ -71,11 +71,11 @@ export function getGreenApiStatus() {
 }
 
 export async function sendWhatsAppMessage(chatId: string, message: string): Promise<{ sent: boolean; idMessage?: string; note?: string }> {
-  const target = chatId && chatId !== 'demo-group' ? chatId : cachedGroupChatId;
+  const target = chatId && chatId !== 'neon-group' ? chatId : cachedGroupChatId;
   if (!target || !API_TOKEN) {
     return {
       sent: false,
-      note: 'Demo mode or group chatId not yet authorized on Green API; reply logged in database.',
+      note: 'Group chatId not yet resolved on Green API; reply saved in database.',
     };
   }
   try {
@@ -181,7 +181,7 @@ async function processSingleNotification(): Promise<void> {
         `INSERT INTO whatsapp_messages (chat_id, sender_name, direction, message_type, raw_text, transcript, media_url, detected_intent, ai_draft_reply, status)
          VALUES ($1,$2,'inbound',$3,$4,$5,$6,$7,$8,'pending_approval')`,
         [
-          chatId || 'demo-group',
+          chatId || 'neon-group',
           senderName,
           messageType,
           rawText,
@@ -206,7 +206,7 @@ async function processSingleNotification(): Promise<void> {
           [
             senderName,
             chatId.replace(/@.*/, ''),
-            'whatsapp-applicant@demo.pk',
+            'whatsapp-applicant@neonstore.pk',
             'WhatsApp Applicant',
             mediaUrl || null,
             cvBody,

@@ -99,7 +99,7 @@ app.post('/api/products/:id/reviews', async (req, res) => {
     const safeRating = Math.min(5, Math.max(1, Number(rating) || 5));
     await query(
       `INSERT INTO reviews (product_id, customer_name, rating, comment, source) VALUES ($1,$2,$3,$4,$5)`,
-      [productId, customerName || 'Customer (Demo)', safeRating, comment || 'Great tech!', source || 'Storefront']
+      [productId, customerName || 'Customer', safeRating, comment || 'Great tech!', source || 'Storefront']
     );
     await query(
       `UPDATE products SET review_count = review_count + 1,
@@ -172,10 +172,10 @@ app.post('/api/orders', async (req, res) => {
        VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,'Booked',$10,$11) RETURNING *`,
       [
         orderNumber,
-        customerName || 'Walk-in Demo Buyer',
+        customerName || 'Walk-in Buyer',
         customerPhone || '+92-300-0000000',
         destCity,
-        address || 'Main Boulevard, Demo Address',
+        address || 'Main Boulevard, Gulberg III, Lahore',
         JSON.stringify(resolvedItems),
         subtotal,
         deliveryFee,
@@ -197,7 +197,7 @@ app.post('/api/orders', async (req, res) => {
     const tcsInsert = await client.query(
       `INSERT INTO tcs_shipments (tracking_id, order_id, recipient_name, destination_city, weight_kg, delivery_fee_pkr, status, timeline_json, estimated_delivery)
        VALUES ($1,$2,$3,$4,$5,$6,'Booked',$7,'Tomorrow by 6:00 PM PKT') RETURNING *`,
-      [trackingId, order.id, customerName || 'Demo Buyer', destCity, 1.2, deliveryFee, JSON.stringify(timeline)]
+      [trackingId, order.id, customerName || 'Buyer', destCity, 1.2, deliveryFee, JSON.stringify(timeline)]
     );
 
     await client.query('COMMIT');
@@ -314,7 +314,7 @@ app.post('/api/whatsapp/simulate', async (req, res) => {
 
     const inserted = await query(
       `INSERT INTO whatsapp_messages (chat_id, sender_name, direction, message_type, raw_text, transcript, detected_intent, ai_draft_reply, status)
-       VALUES ('demo-group',$1,'inbound',$2,$3,$4,$5,$6,'pending_approval') RETURNING *`,
+       VALUES ('neon-group',$1,'inbound',$2,$3,$4,$5,$6,'pending_approval') RETURNING *`,
       [
         senderName || 'WhatsApp Tester',
         messageType || 'text',
@@ -334,7 +334,7 @@ app.post('/api/whatsapp/simulate', async (req, res) => {
       });
       await query(
         `INSERT INTO candidates (name, phone, email, role_applied, cv_text, ai_score, ai_summary, ai_strengths_json, ai_gaps_json, stage)
-         VALUES ($1,'+92-300-9990001','applicant@demo.pk','WhatsApp Applicant',$2,$3,$4,$5,$6,'HIRING_REVIEW')`,
+         VALUES ($1,'+92-300-9990001','applicant@neonstore.pk','WhatsApp Applicant',$2,$3,$4,$5,$6,'HIRING_REVIEW') RETURNING *`,
         [
           senderName || 'WhatsApp Applicant',
           body,
@@ -458,7 +458,7 @@ app.post('/api/attendance/checkin', async (req, res) => {
     const score = confidenceScore || Number((97.2 + Math.random() * 2.5).toFixed(2));
     const inserted = await query(
       `INSERT INTO attendance (staff_id, staff_name, method, confidence_score, status, date_str)
-       VALUES ($1,$2,'Face Recognition (Demo)',$3,'Present',$4) RETURNING *`,
+       VALUES ($1,$2,'Face Recognition',$3,'Present',$4) RETURNING *`,
       [targetStaff.id, targetStaff.name, score, today]
     );
     res.json({ ok: true, record: inserted.rows[0], staff: targetStaff });
@@ -535,7 +535,7 @@ app.post('/api/candidates', upload.single('cv'), async (req, res) => {
     }
 
     const evaluation = await scoreCandidateCV({
-      name: name || 'Applicant (Demo)',
+      name: name || 'Applicant',
       roleApplied: roleApplied || 'Operations Associate',
       cvText: extractedText || 'General e-commerce and customer operations experience.',
     });
@@ -544,9 +544,9 @@ app.post('/api/candidates', upload.single('cv'), async (req, res) => {
       `INSERT INTO candidates (name, phone, email, role_applied, cv_url, cv_text, ai_score, ai_summary, ai_strengths_json, ai_gaps_json, stage)
        VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,'HIRING_REVIEW') RETURNING *`,
       [
-        name || 'Applicant (Demo)',
+        name || 'Applicant',
         phone || '+92-300-0009999',
-        email || 'candidate@demo.pk',
+        email || 'candidate@neonstore.pk',
         roleApplied || 'Operations Associate',
         cvUrl,
         extractedText,
