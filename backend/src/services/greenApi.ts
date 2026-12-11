@@ -1,11 +1,34 @@
-import { query } from '../db/pool';
-import { analyzeWhatsAppInput, scoreCandidateCV } from './gemini';
+import { pool, query } from '../db/pool';
+import {
+  analyzeWhatsAppInput,
+  detectFallbackLanguage,
+  PendingOrderContext,
+  ReplyLanguage,
+  scoreCandidateCV,
+} from './gemini';
 import { saveUploadedFile } from './storage';
 
 const API_URL = (process.env.GREEN_API_URL || 'https://7107.api.greenapi.com').replace(/\/$/, '');
 const ID_INSTANCE = process.env.GREEN_ID_INSTANCE || '710722838870';
 const API_TOKEN = process.env.GREEN_API_TOKEN || '';
 const GROUP_NAME = (process.env.WHATSAPP_GROUP_NAME || 'Neon API Testing Group').toLowerCase();
+
+const CITY_FEES: Record<string, number> = {
+  Lahore: 250,
+  Islamabad: 350,
+  Rawalpindi: 350,
+  Karachi: 500,
+  Faisalabad: 300,
+  Multan: 350,
+  Peshawar: 450,
+  Quetta: 600,
+};
+
+function calculateDeliveryFee(city: string, weightKg = 1.2): number {
+  const base = CITY_FEES[city] ?? 400;
+  const extraWeight = Math.max(0, Math.ceil(weightKg - 1)) * 120;
+  return base + extraWeight;
+}
 
 let cachedGroupChatId: string | null = null;
 let lastStatusCheckedAt = 0;
@@ -16,9 +39,239 @@ let lastStatus: { connected: boolean; stateInstance: string; groupChatId: string
 };
 let isPolling = false;
 let pollInFlight = false;
+let webhookSettingsApplied = false;
+
+const sentMessageIds = new Set<string>();
+
+interface PendingOrderSession extends PendingOrderContext {
+  updatedAt: number;
+}
+
+interface LanguagePreferenceSession {
+  language: ReplyLanguage;
+  updatedAt: number;
+}
+
+const ORDER_SESSION_TTL_MS = 15 * 60 * 1000;
+const LANGUAGE_PREF_TTL_MS = 30 * 60 * 1000;
+const pendingOrders = new Map<string, PendingOrderSession>();
+const userLanguagePrefs = new Map<string, LanguagePreferenceSession>();
+
+function getOrderSessionKey(chatId: string, senderKey: string): string {
+  return `${chatId}:${senderKey}`;
+}
+
+function getActiveLanguagePreference(key: string): ReplyLanguage | undefined {
+  const pref = userLanguagePrefs.get(key);
+  if (!pref) return undefined;
+  if (Date.now() - pref.updatedAt > LANGUAGE_PREF_TTL_MS) {
+    userLanguagePrefs.delete(key);
+    return undefined;
+  }
+  return pref.language;
+}
+
+function formatCancelReply(lang: ReplyLanguage): string {
+  if (lang === 'urdu') {
+    return 'آپ کا زیرِ التواء آرڈر منسوخ کر دیا گیا ہے۔ اگر آپ کو کسی اور چیز کی ضرورت ہو تو بتائیں۔';
+  }
+  if (lang === 'roman_urdu') {
+    return 'Aap ka pending order cancel kar diya gaya hai. Agar kisi aur cheez ki zaroorat ho to batayein.';
+  }
+  return 'Your pending order has been cancelled. Let me know if you need anything else.';
+}
+
+function formatMissingOrderReply(
+  lang: ReplyLanguage,
+  merged: PendingOrderSession,
+  missingKeys: Array<'product' | 'city' | 'address' | 'phone'>
+): string {
+  if (lang === 'urdu') {
+    const labels: Record<'product' | 'city' | 'address' | 'phone', string> = {
+      product: 'پروڈکٹ کا نام',
+      city: 'ڈیلیوری کا شہر',
+      address: 'ڈیلیوری کا پتہ',
+      phone: 'رابطہ فون نمبر',
+    };
+    const summaryLines: string[] = [];
+    if (merged.productName) summaryLines.push(`• *پروڈکٹ:* ${merged.productName} x ${merged.quantity}`);
+    if (merged.city) summaryLines.push(`• *شہر:* ${merged.city}`);
+    if (merged.address) summaryLines.push(`• *پتہ:* ${merged.address}`);
+    if (merged.phone) summaryLines.push(`• *فون:* ${merged.phone}`);
+
+    return [
+      summaryLines.length ? `آرڈر کی تفصیلات نوٹ کر لی گئی ہیں:\n${summaryLines.join('\n')}` : 'آرڈر مکمل کرنے کے لیے براہِ کرم مطلوبہ تفصیلات فراہم کریں:',
+      '',
+      `آرڈر کی تصدیق کے لیے براہِ کرم باقی تفصیلات بھیجیں:\n${missingKeys.map((k) => `• ${labels[k]}`).join('\n')}`,
+      '',
+      '_منسوخ کرنے کے لیے کسی بھی وقت *کینسل* یا *cancel* لکھیں۔_',
+    ].join('\n');
+  }
+
+  if (lang === 'roman_urdu') {
+    const labels: Record<'product' | 'city' | 'address' | 'phone', string> = {
+      product: 'Product ka naam',
+      city: 'Delivery shehar (city)',
+      address: 'Delivery address',
+      phone: 'Contact phone number',
+    };
+    const summaryLines: string[] = [];
+    if (merged.productName) summaryLines.push(`• *Item:* ${merged.productName} x ${merged.quantity}`);
+    if (merged.city) summaryLines.push(`• *City:* ${merged.city}`);
+    if (merged.address) summaryLines.push(`• *Address:* ${merged.address}`);
+    if (merged.phone) summaryLines.push(`• *Phone:* ${merged.phone}`);
+
+    return [
+      summaryLines.length ? `Order ki tafseelat note kar li gayi hain:\n${summaryLines.join('\n')}` : 'Order place karne ke liye barah-e-karam zaroori tafseelat dein:',
+      '',
+      `Order confirm karne ke liye baqi tafseelat bhej dein:\n${missingKeys.map((k) => `• ${labels[k]}`).join('\n')}`,
+      '',
+      '_Cancel karne ke liye kisi bhi waqt *cancel* reply karein._',
+    ].join('\n');
+  }
+
+  const labels: Record<'product' | 'city' | 'address' | 'phone', string> = {
+    product: 'Product name',
+    city: 'Delivery city',
+    address: 'Delivery address',
+    phone: 'Contact phone number',
+  };
+  const summaryLines: string[] = [];
+  if (merged.productName) summaryLines.push(`• *Item:* ${merged.productName} x ${merged.quantity}`);
+  if (merged.city) summaryLines.push(`• *City:* ${merged.city}`);
+  if (merged.address) summaryLines.push(`• *Address:* ${merged.address}`);
+  if (merged.phone) summaryLines.push(`• *Phone:* ${merged.phone}`);
+
+  return [
+    summaryLines.length ? `Order details noted:\n${summaryLines.join('\n')}` : 'To place your order, please provide the required details:',
+    '',
+    `Please provide the remaining detail(s) to confirm:\n${missingKeys.map((k) => `• ${labels[k]}`).join('\n')}`,
+    '',
+    '_Reply *cancel* anytime to exit._',
+  ].join('\n');
+}
+
+function formatOrderConfirmedReply(
+  lang: ReplyLanguage,
+  orderRes: {
+    orderNumber?: string;
+    productName?: string;
+    qty?: number;
+    totalPkr?: number;
+    city?: string;
+    trackingId?: string;
+  },
+  merged: PendingOrderSession
+): string {
+  if (lang === 'urdu') {
+    return [
+      '✅ *آرڈر کی تصدیق ہو گئی ہے!*',
+      `• *آرڈر آئی ڈی:* ${orderRes.orderNumber}`,
+      `• *پروڈکٹ:* ${orderRes.productName} x ${orderRes.qty}`,
+      `• *کل رقم (بشمول TCS ڈیلیوری):* PKR ${Number(orderRes.totalPkr).toLocaleString()}`,
+      `• *شہر:* ${orderRes.city}`,
+      `• *پتہ:* ${merged.address}`,
+      `• *فون:* ${merged.phone}`,
+      `• *TCS ٹریکنگ آئی ڈی:* ${orderRes.trackingId}`,
+    ].join('\n');
+  }
+
+  if (lang === 'roman_urdu') {
+    return [
+      '✅ *Order Confirm Ho Gaya Hai!*',
+      `• *Order ID:* ${orderRes.orderNumber}`,
+      `• *Item:* ${orderRes.productName} x ${orderRes.qty}`,
+      `• *Total (TCS delivery samet):* PKR ${Number(orderRes.totalPkr).toLocaleString()}`,
+      `• *City:* ${orderRes.city}`,
+      `• *Address:* ${merged.address}`,
+      `• *Phone:* ${merged.phone}`,
+      `• *TCS Tracking ID:* ${orderRes.trackingId}`,
+    ].join('\n');
+  }
+
+  return [
+    '✅ *Order Confirmed!*',
+    `• *Order ID:* ${orderRes.orderNumber}`,
+    `• *Item:* ${orderRes.productName} x ${orderRes.qty}`,
+    `• *Total (incl. TCS delivery):* PKR ${Number(orderRes.totalPkr).toLocaleString()}`,
+    `• *City:* ${orderRes.city}`,
+    `• *Address:* ${merged.address}`,
+    `• *Phone:* ${merged.phone}`,
+    `• *TCS Tracking ID:* ${orderRes.trackingId}`,
+  ].join('\n');
+}
+
+function formatOrderErrorReply(lang: ReplyLanguage, reason: string): string {
+  if (lang === 'urdu') {
+    return `⚠️ *آرڈر کی تصدیق نہیں ہو سکی:* ${reason}`;
+  }
+  if (lang === 'roman_urdu') {
+    return `⚠️ *Order confirm nahi ho saka:* ${reason}`;
+  }
+  return `⚠️ *Unable to confirm order:* ${reason}`;
+}
+
+function formatHiringStatusLine(lang: ReplyLanguage, score: number): string {
+  if (lang === 'urdu') {
+    return `📄 *کیریئرز پورٹل اسٹیٹس:* آپ کی سی وی کی خودکار اسکریننگ مکمل ہو گئی ہے (AI میچ اسکور: *${score}/100*)۔ آپ کی درخواست ہائرنگ پائپ لائن میں درج کر لی گئی ہے۔`;
+  }
+  if (lang === 'roman_urdu') {
+    return `📄 *Careers Portal Status:* Aap ki CV automatically screen ho gayi hai (AI Match Score: *${score}/100*). Aap ki application hamari hiring pipeline mein log kar di gayi hai!`;
+  }
+  return `📄 *Careers Portal Status:* CV screened automatically (AI Match Score: *${score}/100*). Our hiring pipeline has logged your application!`;
+}
+
+function getActiveOrderSession(key: string): PendingOrderSession | undefined {
+  const session = pendingOrders.get(key);
+  if (!session) return undefined;
+  if (Date.now() - session.updatedAt > ORDER_SESSION_TTL_MS) {
+    pendingOrders.delete(key);
+    return undefined;
+  }
+  return session;
+}
+
+function isCancelCommand(text: string): boolean {
+  const cleaned = text.trim().toLowerCase();
+  return /^(cancel|exit|stop|quit|abort|nevermind|never mind|nahi|no thanks|choro|chor do|cancel order|کینسل|ختم)$/i.test(
+    cleaned
+  );
+}
+
+async function resolveProductName(slug: string): Promise<string | undefined> {
+  const { rows } = await query<{ name: string }>('SELECT name FROM products WHERE slug = $1', [slug]);
+  return rows[0]?.name;
+}
+
+function recordSentMessageId(idMessage?: string): void {
+  if (!idMessage) return;
+  sentMessageIds.add(idMessage);
+  if (sentMessageIds.size > 200) {
+    const oldest = sentMessageIds.values().next().value;
+    if (oldest) sentMessageIds.delete(oldest);
+  }
+}
 
 function endpoint(method: string, suffix = ''): string {
   return `${API_URL}/waInstance${ID_INSTANCE}/${method}/${API_TOKEN}${suffix}`;
+}
+
+async function ensureWebhookSettings(): Promise<void> {
+  if (webhookSettingsApplied || !API_TOKEN) return;
+  webhookSettingsApplied = true;
+  try {
+    await fetch(endpoint('setSettings'), {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        incomingWebhook: 'yes',
+        outgoingWebhook: 'yes',
+        outgoingMessageWebhook: 'yes',
+      }),
+    });
+  } catch {
+    // Ignore if instance does not support setSettings or is temporarily unreachable
+  }
 }
 
 export async function refreshGreenApiState(force = false): Promise<typeof lastStatus> {
@@ -38,6 +291,10 @@ export async function refreshGreenApiState(force = false): Promise<typeof lastSt
     }
     const stateData = (await stateRes.json()) as { stateInstance?: string };
     const stateInstance = stateData.stateInstance || 'unknown';
+
+    if (stateInstance === 'authorized') {
+      await ensureWebhookSettings();
+    }
 
     if (!cachedGroupChatId && stateInstance === 'authorized') {
       const chatsRes = await fetch(endpoint('getChats'));
@@ -71,11 +328,11 @@ export function getGreenApiStatus() {
 }
 
 export async function sendWhatsAppMessage(chatId: string, message: string): Promise<{ sent: boolean; idMessage?: string; note?: string }> {
-  const target = chatId && chatId !== 'neon-group' ? chatId : cachedGroupChatId;
+  const target = chatId && chatId !== 'demo-group' ? chatId : cachedGroupChatId;
   if (!target || !API_TOKEN) {
     return {
       sent: false,
-      note: 'Group chatId not yet resolved on Green API; reply saved in database.',
+      note: 'Demo mode or group chatId not yet authorized on Green API; reply logged in database.',
     };
   }
   try {
@@ -85,21 +342,124 @@ export async function sendWhatsAppMessage(chatId: string, message: string): Prom
       body: JSON.stringify({ chatId: target, message }),
     });
     const data = (await res.json()) as { idMessage?: string };
+    if (res.ok && data.idMessage) {
+      recordSentMessageId(data.idMessage);
+    }
     return { sent: res.ok, idMessage: data.idMessage };
   } catch (err) {
     return { sent: false, note: err instanceof Error ? err.message : 'Send failed' };
   }
 }
 
-async function processSingleNotification(): Promise<void> {
-  if (!API_TOKEN) return;
+async function createAutomatedOrder(params: {
+  productSlug: string;
+  quantity: number;
+  customerName: string;
+  customerPhone: string;
+  city: string;
+  address: string;
+}): Promise<{
+  ok: boolean;
+  orderNumber?: string;
+  trackingId?: string;
+  productName?: string;
+  qty?: number;
+  totalPkr?: number;
+  city?: string;
+  reason?: string;
+}> {
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    const prodRes = await client.query<{ id: number; name: string; price_pkr: number; stock: number }>(
+      'SELECT id, name, price_pkr, stock FROM products WHERE slug = $1 FOR UPDATE',
+      [params.productSlug]
+    );
+    if (prodRes.rows.length === 0) {
+      await client.query('ROLLBACK');
+      return { ok: false, reason: 'Product not found in catalog.' };
+    }
+    const prod = prodRes.rows[0];
+    const qty = Math.max(1, params.quantity || 1);
+    if (prod.stock < qty) {
+      await client.query('ROLLBACK');
+      return {
+        ok: false,
+        productName: prod.name,
+        reason: `Only ${prod.stock} unit(s) of *${prod.name}* currently in stock.`,
+      };
+    }
+
+    await client.query('UPDATE products SET stock = stock - $1 WHERE id = $2', [qty, prod.id]);
+
+    const destCity = params.city || 'Lahore';
+    const subtotal = prod.price_pkr * qty;
+    const deliveryFee = calculateDeliveryFee(destCity, 1.1);
+    const total = subtotal + deliveryFee;
+    const orderNumber = `NEON-${Math.floor(1000 + Math.random() * 9000)}`;
+    const trackingId = `TCS-${Math.floor(1000000 + Math.random() * 8999999)}`;
+    const resolvedItems = [{ productId: prod.id, name: prod.name, qty, price_pkr: prod.price_pkr }];
+
+    const orderInsert = await client.query<{ id: number }>(
+      `INSERT INTO orders (order_number, customer_name, customer_phone, city, address, items_json, subtotal_pkr, delivery_fee_pkr, total_pkr, status, source, tcs_tracking_id)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,'Booked','WhatsApp',$10) RETURNING id`,
+      [
+        orderNumber,
+        params.customerName || 'WhatsApp Buyer',
+        params.customerPhone || '+92-300-0000000',
+        destCity,
+        params.address || `WhatsApp Group Order (${destCity})`,
+        JSON.stringify(resolvedItems),
+        subtotal,
+        deliveryFee,
+        total,
+        trackingId,
+      ]
+    );
+    const orderId = orderInsert.rows[0].id;
+
+    const timeline = [
+      { step: 'Booked', completed: true, location: 'NEON Warehouse, Lahore', timestamp: new Date().toLocaleTimeString() },
+      { step: 'Picked Up', completed: false, location: 'TCS Express Hub, Lahore', timestamp: 'Pending' },
+      { step: 'In Transit', completed: false, location: 'TCS Regional Sort Facility', timestamp: 'Pending' },
+      { step: 'Out for Delivery', completed: false, location: `${destCity} Delivery Center`, timestamp: 'Pending' },
+      { step: 'Delivered', completed: false, location: `${destCity} Recipient`, timestamp: 'Pending' },
+    ];
+
+    await client.query(
+      `INSERT INTO tcs_shipments (tracking_id, order_id, recipient_name, destination_city, weight_kg, delivery_fee_pkr, status, timeline_json, estimated_delivery)
+       VALUES ($1,$2,$3,$4,$5,$6,'Booked',$7,'Tomorrow by 6:00 PM PKT')`,
+      [trackingId, orderId, params.customerName || 'WhatsApp Buyer', destCity, 1.2, deliveryFee, JSON.stringify(timeline)]
+    );
+
+    await client.query('COMMIT');
+    return {
+      ok: true,
+      orderNumber,
+      trackingId,
+      productName: prod.name,
+      qty,
+      totalPkr: total,
+      city: destCity,
+    };
+  } catch (err) {
+    await client.query('ROLLBACK').catch(() => undefined);
+    return { ok: false, reason: err instanceof Error ? err.message : 'Order creation failed' };
+  } finally {
+    client.release();
+  }
+}
+
+async function processSingleNotification(): Promise<boolean> {
+  if (!API_TOKEN) return false;
   const res = await fetch(endpoint('receiveNotification', '?receiveTimeout=5'));
-  if (!res.ok) return;
+  if (!res.ok) return false;
   const payload = (await res.json()) as {
     receiptId?: number;
     body?: {
       typeWebhook?: string;
-      senderData?: { chatId?: string; senderName?: string; chatName?: string };
+      idMessage?: string;
+      senderData?: { chatId?: string; sender?: string; senderName?: string; chatName?: string };
       messageData?: {
         typeMessage?: string;
         textMessageData?: { textMessage?: string };
@@ -109,135 +469,266 @@ async function processSingleNotification(): Promise<void> {
     };
   } | null;
 
-  if (!payload || !payload.receiptId) return;
+  if (!payload || !payload.receiptId) return false;
 
-  try {
-    const body = payload.body;
-    const chatId = body?.senderData?.chatId || '';
-    const chatName = (body?.senderData?.chatName || '').toLowerCase();
+  // Acknowledge immediately so the queue is never blocked while Gemini responds
+  await fetch(endpoint('deleteNotification', `/${payload.receiptId}`), {
+    method: 'DELETE',
+  }).catch(() => undefined);
 
-    // Auto-capture target group chat ID if we spot it in live traffic
-    if (!cachedGroupChatId && chatName.includes(GROUP_NAME)) {
-      cachedGroupChatId = chatId;
-      lastStatus.groupChatId = chatId;
+  const startedAt = Date.now();
+  const body = payload.body;
+  const typeWebhook = body?.typeWebhook || '';
+  const msgId = body?.idMessage;
+
+  // Ignore bot's own API-sent messages and outgoingAPIMessageReceived to prevent loops
+  if (typeWebhook === 'outgoingAPIMessageReceived' || (msgId && sentMessageIds.has(msgId))) {
+    return true;
+  }
+
+  const isSupportedWebhook = typeWebhook === 'incomingMessageReceived' || typeWebhook === 'outgoingMessageReceived';
+  const chatId = body?.senderData?.chatId || '';
+  const chatName = (body?.senderData?.chatName || '').toLowerCase();
+
+  // Auto-capture target group chat ID if we spot it in live traffic
+  if (!cachedGroupChatId && chatName.includes(GROUP_NAME)) {
+    cachedGroupChatId = chatId;
+    lastStatus.groupChatId = chatId;
+  }
+
+  const isTargetGroup = !cachedGroupChatId || chatId === cachedGroupChatId || chatName.includes(GROUP_NAME);
+
+  if (isSupportedWebhook && isTargetGroup && body?.messageData) {
+    const senderName = body.senderData?.senderName || 'WhatsApp User';
+    const typeMessage = body.messageData.typeMessage || 'textMessage';
+    const initialText =
+      body.messageData.textMessageData?.textMessage ||
+      body.messageData.extendedTextMessageData?.text ||
+      body.messageData.fileMessageData?.caption ||
+      '';
+    let rawText = initialText;
+    let messageType = 'text';
+    let audioBase64: string | undefined;
+    let audioMimeType: string | undefined;
+    let mediaUrl: string | undefined;
+    let hasDocument = false;
+    let documentText = '';
+
+    const downloadUrl = body.messageData.fileMessageData?.downloadUrl;
+    const rawMimeType = body.messageData.fileMessageData?.mimeType || '';
+    const cleanMimeType = rawMimeType.split(';')[0].trim();
+    const isAudioMsg =
+      typeMessage === 'audioMessage' ||
+      typeMessage === 'pttMessage' ||
+      cleanMimeType.startsWith('audio/');
+    const fileName =
+      body.messageData.fileMessageData?.fileName || (isAudioMsg ? 'voice-note.ogg' : 'attachment');
+
+    if (!rawText.trim() && !downloadUrl) {
+      return true;
     }
 
-    const isTargetGroup = !cachedGroupChatId || chatId === cachedGroupChatId || chatName.includes(GROUP_NAME);
+    if (downloadUrl) {
+      try {
+        const mediaResp = await fetch(downloadUrl);
+        if (mediaResp.ok) {
+          const buf = Buffer.from(await mediaResp.arrayBuffer());
+          const stored = await saveUploadedFile(buf, fileName, isAudioMsg ? 'voice' : 'cvs');
+          mediaUrl = stored.url;
 
-    if (body?.typeWebhook === 'incomingMessageReceived' && isTargetGroup && body.messageData) {
-      const senderName = body.senderData?.senderName || 'WhatsApp User';
-      const typeMessage = body.messageData.typeMessage || 'textMessage';
-      let rawText =
-        body.messageData.textMessageData?.textMessage ||
-        body.messageData.extendedTextMessageData?.text ||
-        body.messageData.fileMessageData?.caption ||
-        '';
-      let messageType = 'text';
-      let audioBase64: string | undefined;
-      let audioMimeType: string | undefined;
-      let mediaUrl: string | undefined;
-      let hasDocument = false;
-      let documentText = '';
-
-      const downloadUrl = body.messageData.fileMessageData?.downloadUrl;
-      const mimeType = body.messageData.fileMessageData?.mimeType || '';
-      const fileName = body.messageData.fileMessageData?.fileName || 'attachment';
-
-      if (downloadUrl) {
-        try {
-          const mediaResp = await fetch(downloadUrl);
-          if (mediaResp.ok) {
-            const buf = Buffer.from(await mediaResp.arrayBuffer());
-            const stored = await saveUploadedFile(buf, fileName, typeMessage.includes('audio') ? 'voice' : 'cvs');
-            mediaUrl = stored.url;
-
-            if (typeMessage === 'audioMessage' || mimeType.startsWith('audio/')) {
-              messageType = 'audio';
-              audioBase64 = buf.toString('base64');
-              audioMimeType = mimeType || 'audio/ogg';
-              rawText = rawText || `[Voice Note ${fileName}]`;
-            } else {
-              messageType = 'document';
-              hasDocument = true;
-              documentText = buf.toString('utf8').replace(/[^\x20-\x7E\n]/g, ' ').slice(0, 2500);
-              rawText = rawText || `[Document: ${fileName}]`;
-            }
+          if (isAudioMsg) {
+            messageType = 'audio';
+            audioBase64 = buf.toString('base64');
+            audioMimeType = cleanMimeType || 'audio/ogg';
+            rawText = rawText || `[Voice Note ${fileName}]`;
+          } else {
+            messageType = 'document';
+            hasDocument = true;
+            documentText = buf.toString('utf8').replace(/[^\x20-\x7E\n]/g, ' ').slice(0, 2500);
+            rawText = rawText || `[Document: ${fileName}]`;
           }
-        } catch {
-          // Non-fatal media download failure
+        }
+      } catch {
+        // Non-fatal media download failure
+      }
+    }
+
+    console.log(`[WhatsApp] Received (${typeWebhook}/${messageType}) from ${senderName} in ${chatId}: "${rawText.slice(0, 80)}"`);
+
+    const senderKey = body.senderData?.sender || senderName || chatId;
+    const sessionKey = getOrderSessionKey(chatId, senderKey);
+    const activeOrder = getActiveOrderSession(sessionKey);
+    const activeLangPref = getActiveLanguagePreference(sessionKey);
+
+    // Fast-path: user explicitly cancelled an active order session
+    if (activeOrder && !isAudioMsg && isCancelCommand(rawText)) {
+      pendingOrders.delete(sessionKey);
+      const cancelLang = detectFallbackLanguage(rawText, activeLangPref);
+      const cancelReply = formatCancelReply(cancelLang);
+      const sendResult = await sendWhatsAppMessage(chatId, cancelReply);
+      console.log(`[WhatsApp] Order cancelled by ${senderName} in ${Date.now() - startedAt}ms (sent=${sendResult.sent})`);
+      await query(
+        `INSERT INTO whatsapp_messages (chat_id, sender_name, direction, message_type, raw_text, detected_intent, ai_draft_reply, status)
+         VALUES ($1,$2,'inbound',$3,$4,'ORDER_CANCEL',$5,$6)`,
+        [chatId || 'demo-group', senderName, messageType, rawText, cancelReply, sendResult.sent ? 'sent' : 'failed']
+      );
+      return true;
+    }
+
+    const analysis = await analyzeWhatsAppInput({
+      senderName,
+      text: isAudioMsg ? initialText : rawText,
+      audioBase64,
+      audioMimeType,
+      hasDocument,
+      documentText,
+      pendingOrder: activeOrder,
+      preferredLanguage: activeLangPref,
+    });
+
+    const replyLang = analysis.replyLanguage || 'english';
+    if (analysis.explicitLanguagePreference) {
+      userLanguagePrefs.set(sessionKey, {
+        language: analysis.explicitLanguagePreference,
+        updatedAt: Date.now(),
+      });
+    } else if (activeLangPref && replyLang !== activeLangPref) {
+      userLanguagePrefs.delete(sessionKey);
+    }
+
+    let finalReply = analysis.replyDraft;
+
+    // Handle ORDER_CANCEL detected by Gemini
+    if (analysis.intent === 'ORDER_CANCEL') {
+      pendingOrders.delete(sessionKey);
+      finalReply = analysis.replyDraft || formatCancelReply(replyLang);
+    }
+
+    // Stateful multi-turn order flow (only confirms when ALL required details are collected)
+    const hasNewOrderFields = Boolean(
+      analysis.extractedProductSlug || analysis.extractedCity || analysis.extractedAddress || analysis.extractedPhone
+    );
+    if (analysis.intent === 'PLACE_ORDER' || (activeOrder && hasNewOrderFields && analysis.intent !== 'HIRING' && analysis.intent !== 'HIRING_NO_CV')) {
+      const mergedSlug = analysis.extractedProductSlug || activeOrder?.productSlug;
+      let mergedName = activeOrder?.productName;
+      if (analysis.extractedProductSlug && analysis.extractedProductSlug !== activeOrder?.productSlug) {
+        mergedName = (await resolveProductName(analysis.extractedProductSlug)) || analysis.extractedProductSlug;
+      } else if (mergedSlug && !mergedName) {
+        mergedName = (await resolveProductName(mergedSlug)) || mergedSlug;
+      }
+
+      const merged: PendingOrderSession = {
+        productSlug: mergedSlug,
+        productName: mergedName,
+        quantity: analysis.extractedQuantity || activeOrder?.quantity || 1,
+        city: analysis.extractedCity || activeOrder?.city,
+        address: analysis.extractedAddress || activeOrder?.address,
+        phone: analysis.extractedPhone || activeOrder?.phone,
+        updatedAt: Date.now(),
+      };
+
+      const missingKeys: Array<'product' | 'city' | 'address' | 'phone'> = [];
+      if (!merged.productSlug) missingKeys.push('product');
+      if (!merged.city) missingKeys.push('city');
+      if (!merged.address) missingKeys.push('address');
+      if (!merged.phone) missingKeys.push('phone');
+
+      if (missingKeys.length > 0) {
+        pendingOrders.set(sessionKey, merged);
+        finalReply = formatMissingOrderReply(replyLang, merged, missingKeys);
+      } else {
+        pendingOrders.delete(sessionKey);
+        const orderRes = await createAutomatedOrder({
+          productSlug: merged.productSlug!,
+          quantity: merged.quantity || 1,
+          customerName: senderName,
+          customerPhone: merged.phone!,
+          city: merged.city!,
+          address: merged.address!,
+        });
+
+        if (orderRes.ok) {
+          finalReply = formatOrderConfirmedReply(replyLang, orderRes, merged);
+        } else if (orderRes.reason) {
+          finalReply = formatOrderErrorReply(replyLang, orderRes.reason);
         }
       }
+    }
 
-      const analysis = await analyzeWhatsAppInput({
-        senderName,
-        text: rawText,
-        audioBase64,
-        audioMimeType,
-        hasDocument,
-        documentText,
+    // Automated HIRING + CV evaluation -> Careers Portal (no admin approval needed)
+    if (analysis.intent === 'HIRING') {
+      const cvBody = documentText || analysis.transcript || rawText;
+      const evalResult = await scoreCandidateCV({
+        name: senderName,
+        roleApplied: 'WhatsApp Applicant',
+        cvText: cvBody,
       });
-
       await query(
-        `INSERT INTO whatsapp_messages (chat_id, sender_name, direction, message_type, raw_text, transcript, media_url, detected_intent, ai_draft_reply, status)
-         VALUES ($1,$2,'inbound',$3,$4,$5,$6,$7,$8,'pending_approval')`,
+        `INSERT INTO candidates (name, phone, email, role_applied, cv_url, cv_text, ai_score, ai_summary, ai_strengths_json, ai_gaps_json, stage)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,'HIRING_REVIEW')`,
         [
-          chatId || 'neon-group',
           senderName,
-          messageType,
-          rawText,
-          analysis.transcript || null,
+          (body.senderData?.sender || chatId).replace(/@.*/, ''),
+          'whatsapp-applicant@demo.pk',
+          'WhatsApp Applicant',
           mediaUrl || null,
-          analysis.intent,
-          analysis.replyDraft,
+          cvBody,
+          evalResult.score,
+          evalResult.summary,
+          JSON.stringify(evalResult.strengths),
+          JSON.stringify(evalResult.gaps),
         ]
       );
-
-      // Route HIRING + CV directly into Careers Portal (Website 5)
-      if (analysis.intent === 'HIRING') {
-        const cvBody = documentText || analysis.transcript || rawText;
-        const evalResult = await scoreCandidateCV({
-          name: senderName,
-          roleApplied: 'WhatsApp Applicant',
-          cvText: cvBody,
-        });
-        await query(
-          `INSERT INTO candidates (name, phone, email, role_applied, cv_url, cv_text, ai_score, ai_summary, ai_strengths_json, ai_gaps_json, stage)
-           VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,'HIRING_REVIEW')`,
-          [
-            senderName,
-            chatId.replace(/@.*/, ''),
-            'whatsapp-applicant@neonstore.pk',
-            'WhatsApp Applicant',
-            mediaUrl || null,
-            cvBody,
-            evalResult.score,
-            evalResult.summary,
-            JSON.stringify(evalResult.strengths),
-            JSON.stringify(evalResult.gaps),
-          ]
-        );
-      }
+      finalReply = [finalReply, '', formatHiringStatusLine(replyLang, evalResult.score)].join('\n');
     }
-  } finally {
-    await fetch(endpoint('deleteNotification', `/${payload.receiptId}`), {
-      method: 'DELETE',
-    }).catch(() => undefined);
+
+    // Send reply immediately to WhatsApp group without waiting for admin approval
+    const sendResult = await sendWhatsAppMessage(chatId, finalReply);
+    console.log(
+      `[WhatsApp] Auto-replied in ${Date.now() - startedAt}ms (intent=${analysis.intent}, lang=${replyLang}, model=${analysis.modelUsed}, sent=${sendResult.sent}) to ${chatId}`
+    );
+
+    await query(
+      `INSERT INTO whatsapp_messages (chat_id, sender_name, direction, message_type, raw_text, transcript, media_url, detected_intent, ai_draft_reply, status)
+       VALUES ($1,$2,'inbound',$3,$4,$5,$6,$7,$8,$9)`,
+      [
+        chatId || 'demo-group',
+        senderName,
+        messageType,
+        rawText,
+        analysis.transcript || null,
+        mediaUrl || null,
+        analysis.intent,
+        finalReply,
+        sendResult.sent ? 'sent' : 'failed',
+      ]
+    );
   }
+  return true;
 }
 
 export function startGreenApiPolling(): void {
   if (isPolling) return;
   isPolling = true;
   refreshGreenApiState(true).catch(() => undefined);
-  setInterval(async () => {
-    if (pollInFlight) return;
-    pollInFlight = true;
-    try {
-      await processSingleNotification();
-    } catch {
-      // Ignore transient network/rate-limit errors
-    } finally {
-      pollInFlight = false;
+
+  const pollLoop = async () => {
+    while (isPolling) {
+      if (!pollInFlight) {
+        pollInFlight = true;
+        try {
+          const hadMessage = await processSingleNotification();
+          if (!hadMessage) {
+            await new Promise((r) => setTimeout(r, 250));
+          }
+        } catch {
+          await new Promise((r) => setTimeout(r, 1500));
+        } finally {
+          pollInFlight = false;
+        }
+      }
     }
-  }, 10000);
+  };
+
+  pollLoop().catch(() => undefined);
 }

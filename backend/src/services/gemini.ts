@@ -7,8 +7,29 @@ function getClient(): GoogleGenAI | null {
   return new GoogleGenAI({ apiKey });
 }
 
-const TEXT_MODELS = ['gemini-2.5-flash-lite', 'gemini-3.5-flash-lite', 'gemini-3.1-flash-lite'];
-const VOICE_MODELS = ['gemini-2.5-flash-lite', 'gemini-3.5-flash-lite', 'gemini-transcribe-1'];
+const TEXT_MODELS = ['gemini-3.5-flash-lite', 'gemini-2.5-flash', 'gemini-2.5-flash-lite'];
+const VOICE_MODELS = ['gemini-3.5-flash-lite', 'gemini-2.5-flash', 'gemini-2.5-flash-lite'];
+
+let cachedCatalog: { products: ProductCatalogRow[]; categories: string[]; summary: string; fetchedAt: number } | null = null;
+
+async function getCachedCatalog(): Promise<{ products: ProductCatalogRow[]; categories: string[]; summary: string }> {
+  const now = Date.now();
+  if (cachedCatalog && now - cachedCatalog.fetchedAt < 30000) {
+    return cachedCatalog;
+  }
+  const { rows: products } = await query<ProductCatalogRow>(
+    'SELECT id, slug, name, category, tagline, description, price_pkr, stock, rating, specs_json FROM products ORDER BY rating DESC'
+  );
+  const categories = Array.from(new Set(products.map((p) => p.category).filter(Boolean)));
+  const summary = products
+    .map((p) => {
+      const specs = formatSpecs(p.specs_json);
+      return `${p.name} [slug:${p.slug} | cat:${p.category} | PKR ${Number(p.price_pkr).toLocaleString()} | stock:${p.stock} | ${p.rating}★] — ${p.tagline}. ${p.description}${specs ? ` Specs: ${specs}` : ''}`;
+    })
+    .join('\n');
+  cachedCatalog = { products, categories, summary, fetchedAt: now };
+  return cachedCatalog;
+}
 
 async function generateWithFallback(
   models: string[],
@@ -37,14 +58,224 @@ async function generateWithFallback(
   throw lastErr ?? new Error('All Gemini models failed');
 }
 
+export type ReplyLanguage = 'english' | 'urdu' | 'roman_urdu';
+
+export interface PendingOrderContext {
+  productSlug?: string;
+  productName?: string;
+  quantity?: number;
+  city?: string;
+  address?: string;
+  phone?: string;
+}
+
 export interface WhatsAppAnalysis {
   transcript?: string;
-  intent: 'ORDER_INQUIRY' | 'PLACE_ORDER' | 'SUPPORT' | 'HIRING' | 'HIRING_NO_CV';
+  intent: 'ORDER_INQUIRY' | 'PLACE_ORDER' | 'ORDER_CANCEL' | 'SUPPORT' | 'HIRING' | 'HIRING_NO_CV';
+  replyLanguage: ReplyLanguage;
+  explicitLanguagePreference?: ReplyLanguage;
   replyDraft: string;
   extractedProductSlug?: string;
   extractedQuantity?: number;
   extractedCity?: string;
+  extractedAddress?: string;
+  extractedPhone?: string;
   modelUsed: string;
+}
+
+function normalizeReplyLanguage(value: unknown): ReplyLanguage {
+  if (typeof value !== 'string') return 'english';
+  const v = value.trim().toLowerCase().replace(/[\s-]+/g, '_');
+  if (v === 'urdu') return 'urdu';
+  if (v === 'roman_urdu' || v === 'romanurdu') return 'roman_urdu';
+  return 'english';
+}
+
+function parseOptionalLanguage(value: unknown): ReplyLanguage | undefined {
+  if (typeof value !== 'string') return undefined;
+  const v = value.trim().toLowerCase().replace(/[\s-]+/g, '_');
+  if (v === 'english') return 'english';
+  if (v === 'urdu') return 'urdu';
+  if (v === 'roman_urdu' || v === 'romanurdu') return 'roman_urdu';
+  return undefined;
+}
+
+export function detectFallbackLanguage(text: string, preferredLanguage?: ReplyLanguage): ReplyLanguage {
+  const trimmed = text.trim();
+  if (!trimmed) return preferredLanguage || 'english';
+
+  // Priority 1: Explicit language request
+  if (/(in english|english please|only english|english mein|انگریزی میں|انگلش میں)/i.test(trimmed)) {
+    return 'english';
+  }
+  if (/(roman urdu)/i.test(trimmed)) {
+    return 'roman_urdu';
+  }
+  if (/(in urdu|urdu please|only urdu|urdu mein|اردو میں)/i.test(trimmed)) {
+    return 'urdu';
+  }
+
+  // Priority 2: Urdu script
+  if (/[\u0600-\u06FF]/.test(trimmed)) {
+    return 'urdu';
+  }
+
+  // Priority 3: Roman Urdu keywords
+  if (
+    /\b(kya|hai|hain|mujhe|mera|meri|chahiye|batao|bataen|bataiye|bhai|nahi|kitne|kitna|kharidna|bhej|dein|karna|karo|masla|kharab|naukri|kisam|milta|choro|shukriya|salam|assalam)\b/i.test(
+      trimmed
+    )
+  ) {
+    return 'roman_urdu';
+  }
+
+  // Default: Fully English (or active preference only for very short/ambiguous inputs)
+  const isAmbiguousShort = /^[0-9+\-\s()]+$/.test(trimmed);
+  if (isAmbiguousShort && preferredLanguage) {
+    return preferredLanguage;
+  }
+  return 'english';
+}
+
+interface ProductCatalogRow {
+  id: number;
+  slug: string;
+  name: string;
+  category: string;
+  tagline: string;
+  description: string;
+  price_pkr: number;
+  stock: number;
+  rating: number;
+  specs_json: unknown;
+}
+
+function formatSpecs(specs: unknown): string {
+  if (Array.isArray(specs)) {
+    return specs
+      .map((item) => (typeof item === 'string' ? item : JSON.stringify(item)))
+      .slice(0, 6)
+      .join(', ');
+  }
+  if (specs && typeof specs === 'object') {
+    return Object.entries(specs as Record<string, unknown>)
+      .map(([k, v]) => `${k}: ${String(v)}`)
+      .slice(0, 6)
+      .join(', ');
+  }
+  return '';
+}
+
+function buildFallbackReply(
+  lower: string,
+  products: ProductCatalogRow[],
+  categories: string[]
+): { intent: WhatsAppAnalysis['intent']; replyDraft: string; extractedProductSlug?: string } {
+  const matchedProduct = products.find(
+    (p) => lower.includes(p.name.toLowerCase()) || lower.includes(p.slug.toLowerCase())
+  );
+
+  const asksCategories = /(type|types|category|categories|kind|kinds|variety|kisam)/.test(lower);
+  const asksAllProducts = /(all product|available product|what.*available|catalog|list|show.*product|products|items|kya kya|kya milta)/.test(
+    lower
+  );
+  const isOrder = /(order|buy|kharidna|lena|book|bhej dein|chahiye)/.test(lower);
+  const isComplaint = /(complaint|broken|damaged|issue|problem|refund|return|late|kharab|masla|delay)/.test(lower);
+
+  if (matchedProduct && !isOrder) {
+    const specs = formatSpecs(matchedProduct.specs_json);
+    const lines = [
+      `*${matchedProduct.name}* (${matchedProduct.category})`,
+      matchedProduct.tagline,
+      '',
+      matchedProduct.description,
+      specs ? `\n• *Key Specs:* ${specs}` : '',
+      `• *Price:* PKR ${Number(matchedProduct.price_pkr).toLocaleString()}`,
+      `• *Rating:* ${matchedProduct.rating}/5`,
+      `• *Stock:* ${matchedProduct.stock > 0 ? `${matchedProduct.stock} units available` : 'Currently out of stock'}`,
+      '',
+      'To place an order, just reply with the quantity, your city, and delivery address!',
+    ].filter((l) => l !== '');
+    return {
+      intent: 'ORDER_INQUIRY',
+      replyDraft: lines.join('\n'),
+      extractedProductSlug: matchedProduct.slug,
+    };
+  }
+
+  if (asksCategories) {
+    const catLines = categories.map((cat) => {
+      const examples = products
+        .filter((p) => p.category === cat)
+        .slice(0, 3)
+        .map((p) => p.name)
+        .join(', ');
+      return `• *${cat}* — ${examples}`;
+    });
+    return {
+      intent: 'ORDER_INQUIRY',
+      replyDraft: [
+        'Here are the product categories available at *NEON Store*:',
+        '',
+        ...catLines,
+        '',
+        'Reply with any category or product name to see full specs and prices!',
+      ].join('\n'),
+    };
+  }
+
+  if (asksAllProducts) {
+    const prodLines = products.map(
+      (p) =>
+        `• *${p.name}* (${p.category})\n  PKR ${Number(p.price_pkr).toLocaleString()} | ${
+          p.stock > 0 ? `${p.stock} in stock` : 'Out of stock'
+        }`
+    );
+    return {
+      intent: 'ORDER_INQUIRY',
+      replyDraft: [
+        'Here are all products currently available at *NEON Store*:',
+        '',
+        ...prodLines,
+        '',
+        'Ask about any product name for full details, or send your quantity, city & address to order!',
+      ].join('\n'),
+    };
+  }
+
+  if (isOrder && matchedProduct) {
+    return {
+      intent: 'PLACE_ORDER',
+      extractedProductSlug: matchedProduct.slug,
+      replyDraft: `Great choice! Processing your order for *${matchedProduct.name}* now.`,
+    };
+  }
+
+  if (isComplaint) {
+    return {
+      intent: 'SUPPORT',
+      replyDraft: [
+        'We are sorry to hear you are facing an issue! Our support team is here to help right away.',
+        '',
+        'Please share your *Order ID* (e.g. NEON-1234) and a brief note on what went wrong so we can resolve it, arrange a replacement, or track your TCS Express parcel immediately.',
+      ].join('\n'),
+    };
+  }
+
+  const topThree = products.slice(0, 3).map(
+    (p) => `• *${p.name}* — PKR ${Number(p.price_pkr).toLocaleString()} (${p.stock > 0 ? 'In stock' : 'Out of stock'})`
+  );
+  return {
+    intent: isOrder ? 'ORDER_INQUIRY' : 'SUPPORT',
+    replyDraft: [
+      'Hello! Welcome to *NEON Store*.',
+      '',
+      'Popular items right now:',
+      ...topThree,
+      '',
+      'You can ask for all available products, product categories, specs for any item, order placement, order complaints/support, or send your CV to apply!',
+    ].join('\n'),
+  };
 }
 
 export async function analyzeWhatsAppInput(params: {
@@ -54,105 +285,166 @@ export async function analyzeWhatsAppInput(params: {
   audioMimeType?: string;
   hasDocument?: boolean;
   documentText?: string;
+  pendingOrder?: PendingOrderContext;
+  preferredLanguage?: ReplyLanguage;
 }): Promise<WhatsAppAnalysis> {
-  const { rows: products } = await query<{
-    slug: string;
-    name: string;
-    price_pkr: number;
-    stock: number;
-    rating: number;
-  }>('SELECT slug, name, price_pkr, stock, rating FROM products ORDER BY rating DESC');
+  const { products, categories, summary: catalogSummary } = await getCachedCatalog();
 
-  const catalogSummary = products
-    .map((p) => `- ${p.name} (slug: ${p.slug}) | PKR ${p.price_pkr} | Stock: ${p.stock} | Rating: ${p.rating}`)
-    .join('\n');
+  const hasAudio = Boolean(params.audioBase64 && params.audioMimeType);
+  const rawText = params.text || '';
+  const pending = params.pendingOrder;
+  const preferredLangHint = params.preferredLanguage
+    ? `use the user's active language preference ("${params.preferredLanguage}")`
+    : 'DEFAULT to FULLY English ("english")';
 
-  let transcript = params.text || '';
-  let voiceModelUsed = '';
-
-  if (params.audioBase64 && params.audioMimeType) {
-    try {
-      const voiceRes = await generateWithFallback(VOICE_MODELS, [
-        {
-          inlineData: {
-            data: params.audioBase64,
-            mimeType: params.audioMimeType,
-          },
-        },
-        {
-          text: 'Transcribe this voice message accurately. It may be in English, Urdu, or Roman Urdu. Output ONLY the clean transcript text.',
-        },
-      ]);
-      transcript = voiceRes.text;
-      voiceModelUsed = voiceRes.modelUsed;
-    } catch {
-      transcript = params.text || '[Voice message received — Urdu/English audio]';
-    }
-  }
+  const pendingBlock = pending
+    ? `ACTIVE PENDING ORDER FOR THIS USER:
+- Product: ${pending.productName || pending.productSlug || 'Not selected yet'} (slug: ${pending.productSlug || 'none'})
+- Quantity: ${pending.quantity || 1}
+- City: ${pending.city || 'MISSING'}
+- Delivery Address: ${pending.address || 'MISSING'}
+- Phone Number: ${pending.phone || 'MISSING'}
+IMPORTANT: If the user is providing any of the MISSING details (city, address, phone, quantity, or product), classify intent as "PLACE_ORDER" and extract those fields. If the user says cancel/exit/stop/nevermind/nahi/choro/کینسل, classify intent as "ORDER_CANCEL".`
+    : 'ACTIVE PENDING ORDER FOR THIS USER: None';
 
   const prompt = `
-You are the AI brain for NEON KarobarOS (a Meta-style tech store & SMB operations system in Pakistan).
-Analyze the incoming WhatsApp message from "${params.senderName}".
-The message may be in English, Urdu, or Roman Urdu.
+You are the automated WhatsApp assistant for NEON Store. You reply directly to "${params.senderName}".
 
+LANGUAGE RULES (STRICT — HIGHEST PRIORITY):
+- DEFAULT LANGUAGE IS FULLY ENGLISH. Unless one of the rules below applies, ALWAYS reply 100% in standard English (no Urdu words, no "Assalam o Alaikum", no Roman Urdu).
+- Priority 1 — EXPLICIT LANGUAGE REQUEST (in text OR voice message):
+  • If the user asks you to reply/answer/speak in English (e.g. "reply in English", "answer in English", "English mein batao", "انگریزی میں جواب دیں") -> reply FULLY in English (replyLanguage = "english", explicitLanguagePreference = "english").
+  • If the user asks you to reply/answer/speak in Urdu (e.g. "reply in Urdu", "answer in Urdu", "Urdu mein jawab do", "اردو میں بتائیں") -> reply in natural Urdu script (اردو) (replyLanguage = "urdu", explicitLanguagePreference = "urdu").
+  • If the user asks you to reply/answer/speak in Roman Urdu -> reply in natural Roman Urdu (replyLanguage = "roman_urdu", explicitLanguagePreference = "roman_urdu").
+- Priority 2 — VOICE MESSAGE (VM) LANGUAGE DETECTION (when "Has voice note: YES"):
+  • Listen carefully to the spoken language in the attached audio.
+  • If the voice message is spoken in English -> transcribe in English and reply FULLY in English (replyLanguage = "english").
+  • If the voice message is spoken in Urdu -> transcribe in Urdu script (اردو) and reply in natural Urdu script (اردو) (replyLanguage = "urdu").
+  • If the voice message is unclear, noisy, or ambiguous -> DEFAULT to FULLY English (replyLanguage = "english").
+  • If the speaker in the voice message explicitly requests a specific reply language (e.g. speaking Urdu but asking for English, or speaking English but asking for Urdu), Priority 1 overrides the spoken language.
+- Priority 3 — TEXT MESSAGE LANGUAGE DETECTION (when "Has voice note: NO"):
+  • Written in Urdu script (اردو) -> reply in natural Urdu script (اردو) (replyLanguage = "urdu").
+  • Written in Roman Urdu (Urdu written in Latin script, e.g. "price kya hai", "mujhe order karna hai") -> reply in natural Roman Urdu (replyLanguage = "roman_urdu").
+  • Written in English -> reply FULLY in English (replyLanguage = "english").
+  • Ambiguous, numbers-only, city/address/phone-only, or product-name-only input -> ${preferredLangHint}.
+- NEVER mix Urdu or Roman Urdu words into an English reply. When replyLanguage is "english", the entire replyDraft MUST be 100% English.
+
+TONE & PRECISION RULES (STRICT):
+- Be concise, professional, and strictly ON-TOPIC.
+- Answer ONLY what the user asked. Do NOT add extra filler, unnecessary commentary, or unsolicited promotions.
+- If a voice note is attached, transcribe it into "transcript" and respond directly to it.
+
+CUSTOMER vs JOB APPLICANT (CV):
+- If the user is applying for a job/vacancy/internship/naukri/جاب/نوکری:
+  • With a CV/document or detailed experience -> intent = "HIRING". Briefly confirm receipt for Careers Portal screening.
+  • Without a CV -> intent = "HIRING_NO_CV". Briefly ask them to send their PDF/text CV here.
+
+CUSTOMER INTENTS:
+1. Available products -> list available products with category, PKR price, and stock.
+2. Product types/categories -> list all ${categories.length} categories (${categories.join(', ')}) with products in each.
+3. Specific product -> give its tagline, description, specs, PKR price, rating, and stock.
+4. Order placement ("PLACE_ORDER"):
+   - Extract "extractedProductSlug" (exact slug from catalog), "extractedQuantity", "extractedCity", "extractedAddress", "extractedPhone".
+   - NEVER say "Order Confirmed" in "replyDraft" — our backend confirms the order only after ALL required details (product, city, address, phone) are collected.
+   - If any required detail is missing, keep "replyDraft" brief and ask ONLY for the missing details, noting they can reply "cancel" to exit.
+5. Cancel/Exit an order ("ORDER_CANCEL") -> briefly confirm the order was cancelled.
+6. Complaints / tracking / returns / general questions ("SUPPORT") -> give a direct, professional, helpful answer.
+
+WHATSAPP FORMATTING:
+- Short, clean, scannable lines. Use "• " for bullets and *bold* for product names/labels. Format prices as "PKR 184,999".
+- Never include code blocks, raw JSON, or internal slugs in "replyDraft".
+
+${pendingBlock}
+
+Categories: ${categories.join(', ')}
 Catalog:
 ${catalogSummary}
 
-Message content: "${transcript}"
-Has attached CV/Document: ${params.hasDocument ? 'YES' : 'NO'}
-Document text snippet: "${(params.documentText || '').slice(0, 600)}"
+Message text: "${rawText}"
+Has voice note: ${hasAudio ? 'YES (listen to attached audio)' : 'NO'}
+Has CV/Document: ${params.hasDocument ? 'YES' : 'NO'}
+Document snippet: "${(params.documentText || '').slice(0, 600)}"
 
-Classify intent strictly as ONE of:
-- PLACE_ORDER (explicitly wants to buy/order a product now)
-- ORDER_INQUIRY (asking prices, stock, specs, or delivery info)
-- SUPPORT (asking about existing order tracking, returns, complaints, warranty, or general store info)
-- HIRING (applying for a job AND attached a CV or shared detailed CV/experience)
-- HIRING_NO_CV (asking about a job/hiring/vacancy WITHOUT attaching a CV)
-
-Respond ONLY as valid JSON (no markdown fences):
+Return ONLY valid JSON (no markdown fences):
 {
-  "intent": "...",
-  "replyDraft": "Friendly, concise reply matching customer language (English/Roman Urdu). If HIRING_NO_CV, politely ask them to attach their PDF/text CV so our AI Hiring Portal can review it. If ORDER_INQUIRY, quote exact PKR prices & stock from catalog.",
-  "extractedProductSlug": "matching slug or null",
+  "transcript": "clean transcript if voice note was attached, else null",
+  "replyLanguage": "english | urdu | roman_urdu",
+  "explicitLanguagePreference": "english | urdu | roman_urdu | null",
+  "intent": "PLACE_ORDER | ORDER_CANCEL | ORDER_INQUIRY | SUPPORT | HIRING | HIRING_NO_CV",
+  "replyDraft": "...",
+  "extractedProductSlug": "exact slug or null",
   "extractedQuantity": 1,
-  "extractedCity": "city name if mentioned or null"
+  "extractedCity": "city or null",
+  "extractedAddress": "delivery address or null",
+  "extractedPhone": "phone number or null"
 }
 `;
 
   try {
-    const res = await generateWithFallback(TEXT_MODELS, prompt);
+    const contents = hasAudio
+      ? [
+          {
+            inlineData: {
+              data: params.audioBase64!,
+              mimeType: params.audioMimeType!,
+            },
+          },
+          { text: prompt },
+        ]
+      : prompt;
+
+    const res = await generateWithFallback(hasAudio ? VOICE_MODELS : TEXT_MODELS, contents);
     const cleaned = res.text.replace(/```json|```/g, '').trim();
     const parsed = JSON.parse(cleaned);
+    const explicitLanguagePreference = parseOptionalLanguage(parsed.explicitLanguagePreference);
+    const replyLanguage = explicitLanguagePreference || normalizeReplyLanguage(parsed.replyLanguage);
     return {
-      transcript: params.audioBase64 ? transcript : undefined,
+      transcript: hasAudio ? parsed.transcript || rawText || '[Voice message]' : undefined,
       intent: parsed.intent || 'SUPPORT',
-      replyDraft: parsed.replyDraft || 'Thank you for contacting NEON Store! How can we assist you today?',
+      replyLanguage,
+      explicitLanguagePreference,
+      replyDraft: parsed.replyDraft || 'How can I help you today?',
       extractedProductSlug: parsed.extractedProductSlug || undefined,
-      extractedQuantity: Number(parsed.extractedQuantity) || 1,
+      extractedQuantity: parsed.extractedQuantity ? Number(parsed.extractedQuantity) : undefined,
       extractedCity: parsed.extractedCity || undefined,
-      modelUsed: voiceModelUsed ? `${voiceModelUsed} -> ${res.modelUsed}` : res.modelUsed,
+      extractedAddress: parsed.extractedAddress || undefined,
+      extractedPhone: parsed.extractedPhone || undefined,
+      modelUsed: res.modelUsed,
     };
   } catch {
-    const lower = (transcript + ' ' + (params.documentText || '')).toLowerCase();
-    const isHiring = /(job|cv|resume|hire|hiring|vacancy|intern|naukri|apply)/.test(lower);
-    if (isHiring) {
+    const fallbackLang = detectFallbackLanguage(rawText, params.preferredLanguage);
+    const lower = (rawText + ' ' + (params.documentText || '')).toLowerCase();
+    if (pending && /(cancel|exit|stop|nevermind|abort|nahi|choro|کینسل|ختم)/.test(lower)) {
       return {
-        transcript: params.audioBase64 ? transcript : undefined,
-        intent: params.hasDocument || (params.documentText && params.documentText.length > 80) ? 'HIRING' : 'HIRING_NO_CV',
-        replyDraft:
-          params.hasDocument
-            ? 'Shukriya! Your CV has been received and forwarded to the NEON Careers AI Screening portal.'
-            : 'Assalam o Alaikum! We are hiring across Operations, Support & Growth. Please send your CV (PDF or detailed text) here so our AI Hiring system can evaluate your profile.',
+        transcript: hasAudio ? rawText || '[Voice message]' : undefined,
+        intent: 'ORDER_CANCEL',
+        replyLanguage: fallbackLang,
+        replyDraft: 'Order cancelled. Let me know if you need anything else.',
         modelUsed: 'fallback-rule-router',
       };
     }
 
-    const isOrder = /(order|buy|kharidna|lena|book|bhej dein|chahiye)/.test(lower);
+    const isHiring = /(job|cv|resume|hire|hiring|vacancy|intern|naukri|apply|نوکری|جاب|سی وی)/.test(lower);
+    if (isHiring) {
+      const hasCvBody = Boolean(params.hasDocument || (params.documentText && params.documentText.length > 80));
+      return {
+        transcript: hasAudio ? rawText || '[Voice message]' : undefined,
+        intent: hasCvBody ? 'HIRING' : 'HIRING_NO_CV',
+        replyLanguage: fallbackLang,
+        replyDraft: hasCvBody
+          ? 'Your CV has been received and forwarded to the *NEON Careers Portal* for automated screening.'
+          : 'Please share your CV (PDF or text) here so our automated Careers Portal can review your profile.',
+        modelUsed: 'fallback-rule-router',
+      };
+    }
+
+    const fallback = buildFallbackReply(lower, products, categories);
     return {
-      transcript: params.audioBase64 ? transcript : undefined,
-      intent: isOrder ? 'ORDER_INQUIRY' : 'SUPPORT',
-      replyDraft:
-        'Assalam o Alaikum! Welcome to NEON Store. Our top items include NEON Quest 4 Pro VR (PKR 184,999), Ray-Ban NEON AI Glasses (PKR 98,500), and MacBook Pro M4 Max (PKR 849,000). Let us know which product or order ID you need help with!',
+      transcript: hasAudio ? rawText || '[Voice message]' : undefined,
+      intent: fallback.intent,
+      replyLanguage: fallbackLang,
+      replyDraft: fallback.replyDraft,
+      extractedProductSlug: fallback.extractedProductSlug,
       modelUsed: 'fallback-rule-router',
     };
   }
