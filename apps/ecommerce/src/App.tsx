@@ -505,7 +505,7 @@ export default function App() {
 
                   <div className="relative z-10 mx-auto flex max-w-xl flex-col items-center px-6 pb-10 text-center">
                     <p className="text-xs font-medium tracking-wide text-white/90 sm:text-sm">
-                      PKR {product.price_pkr.toLocaleString()} &nbsp;·&nbsp;{' '}
+                      PKR {Number(product.price_pkr ?? 0).toLocaleString()} &nbsp;·&nbsp;{' '}
                       {product.stock > 0 ? `${product.stock} in stock` : 'Out of stock'}
                     </p>
                     <h3
@@ -756,7 +756,7 @@ export default function App() {
                 <div className="rounded-2xl border border-[#DCE2E8] bg-[#F5F6F8] p-4">
                   <div className="flex items-center justify-between">
                     <span className="text-2xl font-bold text-[#1C2B33]">
-                      PKR {selectedProduct.price_pkr.toLocaleString()}
+                      PKR {Number(selectedProduct.price_pkr ?? 0).toLocaleString()}
                     </span>
                     <span className="text-xs font-semibold text-emerald-700">
                       {selectedProduct.stock} in stock
@@ -839,11 +839,11 @@ export default function App() {
                     </p>
                     <p>
                       TCS Delivery Fee ({orderResult.order.city}):{' '}
-                      <strong>PKR {orderResult.order.delivery_fee_pkr.toLocaleString()}</strong>
+                      <strong>PKR {Number(orderResult.order.delivery_fee_pkr ?? 0).toLocaleString()}</strong>
                     </p>
                     <p>
                       Total Charged:{' '}
-                      <strong>PKR {orderResult.order.total_pkr.toLocaleString()}</strong>
+                      <strong>PKR {Number(orderResult.order.total_pkr ?? 0).toLocaleString()}</strong>
                     </p>
                     <p className="text-xs text-[#465A69]">
                       Stock has been deducted live in Neon PostgreSQL.
@@ -880,7 +880,7 @@ export default function App() {
                             {product.name}
                           </p>
                           <p className="text-xs text-[#465A69]">
-                            PKR {product.price_pkr.toLocaleString()}
+                            PKR {Number(product.price_pkr ?? 0).toLocaleString()}
                           </p>
                         </div>
                         <div className="flex items-center gap-2">
@@ -955,7 +955,7 @@ export default function App() {
                 <div className="flex justify-between text-sm text-[#465A69]">
                   <span>Subtotal</span>
                   <span className="font-semibold text-[#1C2B33]">
-                    PKR {subtotal.toLocaleString()}
+                    PKR {Number(subtotal ?? 0).toLocaleString()}
                   </span>
                 </div>
                 <div className="flex justify-between text-xs text-[#67788A]">
