@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { pool } from './pool';
+import { resolveLocalProductImageUrl } from '../services/localAssets';
 
 export const USD_TO_PKR = 278;
 
@@ -16,6 +17,7 @@ interface ExternalProduct {
   rating?: number;
   reviewCount?: number;
   images?: string[];
+  s3Key?: string;
   accent?: string;
   featured?: boolean;
 }
@@ -171,7 +173,7 @@ export async function syncAsaanKarobarData(): Promise<SyncCounts> {
     const tagline = p.title || p.name;
     const description = p.description || p.title || p.name;
     const pricePkr = toPkr(p.price);
-    const imageUrl = p.images?.[0] || '';
+    const imageUrl = resolveLocalProductImageUrl(p.images?.[0] || p.s3Key || '', p.slug, p.name);
     const specs = [p.title, p.category, p.accent ? `Collection: ${p.accent}` : null].filter(
       (s): s is string => Boolean(s)
     );

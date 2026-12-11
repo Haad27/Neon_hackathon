@@ -1,3 +1,5 @@
+import fs from 'node:fs';
+import path from 'node:path';
 import express from 'express';
 import cors from 'cors';
 import multer from 'multer';
@@ -7,6 +9,7 @@ import { ensureSchema } from './db/schema';
 import { seedDatabaseIfEmpty } from './db/seed';
 import { syncAsaanKarobarData } from './db/syncAsaanKarobar';
 import {
+  ensureUploadDir,
   extractS3KeyFromUrl,
   getPresignedUrl,
   getStorageInfo,
@@ -14,6 +17,10 @@ import {
   isS3Enabled,
   saveUploadedFile,
 } from './services/storage';
+import {
+  PRODUCT_ASSETS_ROOT,
+  resolveLocalProductImageUrl,
+} from './services/localAssets';
 import {
   analyzeWhatsAppInput,
   generateMarketingCampaignCopy,
@@ -35,6 +42,7 @@ const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 15 
 app.use(cors());
 app.use(express.json({ limit: '10mb' }));
 app.use('/uploads', express.static(getUploadRoot()));
+app.use('/api/product-assets', express.static(PRODUCT_ASSETS_ROOT));
 
 const CITY_FEES: Record<string, number> = {
   Lahore: 250,
@@ -72,15 +80,13 @@ app.get('/api/health', async (_req, res) => {
 });
 
 async function refreshProductImage(p: Record<string, unknown>): Promise<Record<string, unknown>> {
-  if (!isS3Enabled() || !p.image_url) return p;
-  try {
-    const key = extractS3KeyFromUrl(String(p.image_url));
-    if (key) {
-      const freshUrl = await getPresignedUrl(key);
-      return { ...p, image_url: freshUrl };
-    }
-  } catch (err) {
-    console.error('[Storage] Failed to refresh product image URL:', err);
+  const resolved = resolveLocalProductImageUrl(
+    p.image_url ? String(p.image_url) : '',
+    p.slug ? String(p.slug) : '',
+    p.name ? String(p.name) : ''
+  );
+  if (resolved && resolved !== p.image_url) {
+    return { ...p, image_url: resolved };
   }
   return p;
 }
@@ -170,15 +176,18 @@ app.post('/api/products/:id/image', upload.single('image'), async (req, res) => 
     if (!existing.rows.length) {
       return res.status(404).json({ error: 'Product not found' });
     }
-    const stored = await saveUploadedFile(
-      req.file.buffer,
-      req.file.originalname,
-      'Products',
-      req.file.mimetype
-    );
+    const safeName = `${Date.now()}-${req.file.originalname.replace(/[^a-zA-Z0-9._-]/g, '_')}`;
+    const productsDir = ensureUploadDir('products');
+    await fs.promises.writeFile(path.join(productsDir, safeName), req.file.buffer);
+    const localUrl = `/uploads/products/${safeName}`;
+    const stored = {
+      key: `products/${safeName}`,
+      url: localUrl,
+      storageProvider: 'local' as const,
+    };
     const updated = await query(
       'UPDATE products SET image_url = $1 WHERE id = $2 RETURNING *',
-      [stored.url, productId]
+      [localUrl, productId]
     );
     res.json({ ok: true, product: updated.rows[0], file: stored });
   } catch (err) {
@@ -933,7 +942,21 @@ app.post('/api/whatsapp/messages/:id/approve', async (req, res) => {
 app.get('/api/marketing/campaigns', async (_req, res) => {
   try {
     const { rows } = await query('SELECT * FROM marketing_campaigns ORDER BY created_at DESC');
-    res.json({ campaigns: rows });
+    const campaigns = rows.map((row: Record<string, unknown>) => {
+      const items = Array.isArray(row.top_products_json) ? row.top_products_json : [];
+      return {
+        ...row,
+        top_products_json: items.map((item: Record<string, unknown>) => ({
+          ...item,
+          image_url: resolveLocalProductImageUrl(
+            typeof item?.image_url === 'string' ? item.image_url : '',
+            typeof item?.slug === 'string' ? item.slug : '',
+            typeof item?.name === 'string' ? item.name : ''
+          ),
+        })),
+      };
+    });
+    res.json({ campaigns });
   } catch {
     res.status(500).json({ error: 'Failed to load campaigns' });
   }
@@ -1010,6 +1033,7 @@ app.post('/api/marketing/generate', async (_req, res) => {
         );
         return {
           ...p,
+          image_url: resolveLocalProductImageUrl(p.image_url, null, p.name),
           top_review: revRes.rows[0]?.comment || 'Verified 5-star customer favorite across Pakistan.',
           review_author: revRes.rows[0]?.customer_name || 'Verified Buyer',
         };

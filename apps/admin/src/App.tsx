@@ -44,7 +44,57 @@ import {
   CartesianGrid,
 } from 'recharts';
 
+import productAssetsData from './productAssets.json';
+
+const PRODUCT_ASSETS = productAssetsData as Record<string, string>;
+
 const API = (import.meta as unknown as { env?: { VITE_API_URL?: string } }).env?.VITE_API_URL || '/api';
+
+function resolveAssetUrl(url?: string | null, fallbackName?: string | null): string {
+  const raw = (url || '').trim();
+  if (raw.startsWith('/product-assets/')) {
+    return raw;
+  }
+  if (raw.startsWith('/api/product-assets/')) {
+    return `/product-assets/${raw.slice('/api/product-assets/'.length)}`;
+  }
+
+  if (raw) {
+    const withoutQuery = raw.split('?')[0].split('#')[0];
+    const lastSeg = withoutQuery.split('/').filter(Boolean).pop() || '';
+    let decoded = lastSeg.toLowerCase();
+    try {
+      decoded = decodeURIComponent(lastSeg).toLowerCase();
+    } catch {
+      // keep raw lowercased segment
+    }
+    if (decoded) {
+      if (PRODUCT_ASSETS[decoded]) return PRODUCT_ASSETS[decoded];
+      const dotIdx = decoded.lastIndexOf('.');
+      const base = dotIdx > 0 ? decoded.slice(0, dotIdx) : decoded;
+      if (PRODUCT_ASSETS[base]) return PRODUCT_ASSETS[base];
+    }
+  }
+
+  if (fallbackName && fallbackName.trim()) {
+    const norm = fallbackName
+      .trim()
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, '-')
+      .replace(/^-|-$/g, '');
+    if (norm && PRODUCT_ASSETS[norm]) {
+      return PRODUCT_ASSETS[norm];
+    }
+  }
+
+  if (raw.startsWith('/api/') && API.startsWith('http')) {
+    return `${API}${raw.slice(4)}`;
+  }
+  if (raw.startsWith('/uploads/') && API.startsWith('http')) {
+    return `${API.replace(/\/api\/?$/, '')}${raw}`;
+  }
+  return raw;
+}
 
 type Tab = 'overview' | 'inventory' | 'marketing' | 'attendance' | 'hiring' | 'whatsapp';
 
@@ -501,9 +551,10 @@ export default function App() {
     }
   }
 
-  async function saveImageFile(url: string, filename: string) {
+  async function saveImageFile(url: string, filename: string, fallbackName?: string) {
+    const resolvedUrl = resolveAssetUrl(url, fallbackName);
     try {
-      const res = await fetch(url);
+      const res = await fetch(resolvedUrl);
       const blob = await res.blob();
       const objUrl = URL.createObjectURL(blob);
       const a = document.createElement('a');
@@ -514,16 +565,17 @@ export default function App() {
       a.remove();
       URL.revokeObjectURL(objUrl);
     } catch {
-      window.open(url, '_blank');
+      window.open(resolvedUrl, '_blank');
     }
   }
 
   async function saveAllCampaignImages(c: Campaign) {
-    notify('Downloading 3 product images for IG / FB...');
-    for (let i = 0; i < (c.top_products_json || []).length; i++) {
+    const count = (c.top_products_json || []).length;
+    notify(`Downloading ${count} product images for IG / FB...`);
+    for (let i = 0; i < count; i++) {
       const tp = c.top_products_json[i];
       const safe = tp.name.toLowerCase().replace(/[^a-z0-9]+/g, '-');
-      await saveImageFile(tp.image_url, `${i + 1}-${safe}.jpg`);
+      await saveImageFile(tp.image_url, `${i + 1}-${safe}.jpg`, tp.name);
     }
   }
 
@@ -570,7 +622,7 @@ export default function App() {
       notify(data.error || 'Product image upload failed');
       return;
     }
-    notify('Uploaded to AWS S3 (Products/)');
+    notify('Product image updated');
     await refreshAll();
   }
 
@@ -830,7 +882,7 @@ export default function App() {
 
         {/* Workspace */}
         <main className="flex-1 overflow-y-auto p-3 sm:p-5 lg:p-6">
-          <div className="mx-auto max-w-[1320px] space-y-4 sm:space-y-6">
+          <div className="mx-auto w-full max-w-[1440px] space-y-4 sm:space-y-6">
             {loading ? (
               <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
                 {[1, 2, 3, 4].map((i) => (
@@ -1274,7 +1326,7 @@ export default function App() {
                                   <div className="flex items-center gap-2.5">
                                     {p.image_url && (
                                       <img
-                                        src={p.image_url}
+                                        src={resolveAssetUrl(p.image_url, p.name)}
                                         alt={p.name}
                                         className="h-8 w-8 rounded-md object-cover shrink-0 border border-white/10"
                                       />
@@ -1300,7 +1352,7 @@ export default function App() {
                                   ★ {Number(p.rating).toFixed(2)} <span className={t.subtle}>({p.review_count})</span>
                                 </td>
                                 <td className="py-3.5 text-right">
-                                  <label className={`inline-flex cursor-pointer items-center gap-1 rounded-lg border px-2.5 py-1.5 text-[11px] font-medium transition ${t.cvBtnSecondary}`}>
+                                  <label className={`inline-flex shrink-0 cursor-pointer items-center gap-1 whitespace-nowrap rounded-lg border px-2.5 py-1.5 text-[11px] font-medium transition ${t.cvBtnSecondary}`}>
                                     <Upload className="h-3 w-3" />
                                     <span>Upload Photo</span>
                                     <input
@@ -1355,29 +1407,29 @@ export default function App() {
                       </div>
                       <button
                         onClick={generateCampaign}
-                        className={`inline-flex w-full sm:w-auto items-center justify-center gap-2 rounded-full px-4 py-2 text-xs transition ${t.primaryBtn}`}
+                        className={`inline-flex w-full sm:w-auto shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-full px-4 py-2 text-xs transition ${t.primaryBtn}`}
                       >
                         <Sparkles className="h-3.5 w-3.5" /> Generate New Post
                       </button>
                     </div>
 
-                    <div className="grid gap-5 lg:grid-cols-2">
+                    <div className="grid grid-cols-1 gap-5 2xl:grid-cols-2">
                       {campaigns
                         .filter((c) => c.status !== 'published')
                         .map((c) => (
                         <div
                           key={c.id}
-                          className={`flex flex-col justify-between rounded-2xl border p-5 space-y-4 ${t.card}`}
+                          className={`flex min-w-0 flex-col justify-between rounded-2xl border p-5 space-y-4 ${t.card}`}
                         >
                           <div className="space-y-4">
                             <div className="flex items-start justify-between gap-3">
-                              <div>
+                              <div className="min-w-0">
                                 <span className={`text-xs ${t.accent}`}>
                                   {c.platform} · {c.scheduled_for}
                                 </span>
                                 <h4 className={`mt-0.5 text-base font-semibold ${t.heading}`}>{c.title}</h4>
                               </div>
-                              <span className={`rounded-full px-2.5 py-0.5 text-xs font-medium ${badgeClass(c.status, isDark)}`}>
+                              <span className={`shrink-0 whitespace-nowrap rounded-full px-2.5 py-0.5 text-xs font-medium ${badgeClass(c.status, isDark)}`}>
                                 {c.status === 'published' ? 'Published' : 'Pending'}
                               </span>
                             </div>
@@ -1386,13 +1438,13 @@ export default function App() {
                               {(c.top_products_json || []).map((tp, idx) => (
                                 <div
                                   key={tp.name}
-                                  className={`flex flex-col justify-between rounded-xl border p-2.5 text-xs ${t.recessed}`}
+                                  className={`flex min-w-0 flex-col justify-between rounded-xl border p-2.5 text-xs ${t.recessed}`}
                                 >
                                   <div>
                                     <img
-                                      src={tp.image_url}
+                                      src={resolveAssetUrl(tp.image_url, tp.name)}
                                       alt={tp.name}
-                                      className="h-20 w-full rounded-lg object-cover"
+                                      className="h-24 w-full rounded-lg object-cover bg-zinc-100 dark:bg-zinc-900"
                                     />
                                     <p className={`mt-2 truncate font-medium ${t.heading}`}>{tp.name}</p>
                                     <p className={t.amber}>★ {tp.rating}</p>
@@ -1406,43 +1458,44 @@ export default function App() {
                                     onClick={() =>
                                       saveImageFile(
                                         tp.image_url,
-                                        `${idx + 1}-${tp.name.toLowerCase().replace(/[^a-z0-9]+/g, '-')}.jpg`
+                                        `${idx + 1}-${tp.name.toLowerCase().replace(/[^a-z0-9]+/g, '-')}.jpg`,
+                                        tp.name
                                       )
                                     }
-                                    className={`mt-2 inline-flex w-full items-center justify-center gap-1 rounded-md border py-1 text-[10px] ${t.outlineBtnSubtle}`}
+                                    className={`mt-2 inline-flex w-full items-center justify-center gap-1 whitespace-nowrap rounded-md border px-2 py-1 text-[10px] ${t.outlineBtnSubtle}`}
                                   >
-                                    <Download className="h-2.5 w-2.5" /> Save Pic
+                                    <Download className="h-2.5 w-2.5 shrink-0" /> Save Pic
                                   </button>
                                 </div>
                               ))}
                             </div>
 
                             <p className={`text-sm leading-relaxed ${t.body}`}>{c.caption}</p>
-                            <p className={`text-xs ${t.accent}`}>{c.hashtags}</p>
+                            <p className={`text-xs break-words ${t.accent}`}>{c.hashtags}</p>
                           </div>
 
-                          <div className={`flex flex-wrap gap-2 border-t pt-4 ${t.border}`}>
+                          <div className={`grid grid-cols-1 gap-2.5 border-t pt-4 sm:grid-cols-3 ${t.border}`}>
                             <button
                               onClick={() => saveAllCampaignImages(c)}
-                              className={`inline-flex items-center justify-center gap-1.5 rounded-lg border px-3.5 py-2 text-xs font-medium ${t.outlineBtn}`}
+                              className={`inline-flex w-full items-center justify-center gap-1.5 whitespace-nowrap rounded-lg border px-3.5 py-2.5 text-xs font-medium transition ${t.outlineBtn}`}
                             >
-                              <Download className="h-3.5 w-3.5" /> Save {(c.top_products_json || []).length} Images
+                              <Download className="h-3.5 w-3.5 shrink-0" /> Save {(c.top_products_json || []).length} Images
                             </button>
                             <button
                               onClick={() => copyCampaign(c)}
-                              className={`inline-flex flex-1 items-center justify-center gap-1.5 rounded-lg border py-2 text-xs font-medium ${t.outlineBtn}`}
+                              className={`inline-flex w-full items-center justify-center gap-1.5 whitespace-nowrap rounded-lg border px-3.5 py-2.5 text-xs font-medium transition ${t.outlineBtn}`}
                             >
                               {copiedId === c.id ? (
-                                <Check className={`h-3.5 w-3.5 ${t.emerald}`} />
+                                <Check className={`h-3.5 w-3.5 shrink-0 ${t.emerald}`} />
                               ) : (
-                                <Copy className="h-3.5 w-3.5" />
+                                <Copy className="h-3.5 w-3.5 shrink-0" />
                               )}
                               {copiedId === c.id ? 'Copied!' : 'Copy Caption + Reviews'}
                             </button>
                             {c.status !== 'published' && (
                               <button
                                 onClick={() => publishCampaign(c.id)}
-                                className={`rounded-full px-4 py-2 text-xs transition ${t.primaryBtn}`}
+                                className={`inline-flex w-full items-center justify-center whitespace-nowrap rounded-full px-4 py-2.5 text-xs transition ${t.primaryBtn}`}
                               >
                                 Approve & Publish
                               </button>
@@ -1640,7 +1693,7 @@ export default function App() {
                     </div>
 
                     {hrStage === 'hiring' && (
-                      <div className="grid gap-5 lg:grid-cols-2">
+                      <div className="grid grid-cols-1 gap-5 xl:grid-cols-2">
                         {hiringList.map((c) => (
                           <div
                             key={c.id}
@@ -1677,15 +1730,15 @@ export default function App() {
                               <div className={`flex flex-wrap gap-2 border-t pt-4 ${t.border}`}>
                                 <button
                                   onClick={() => decideCandidate(c.id, 'select_training', c.name)}
-                                  className={`inline-flex flex-1 items-center justify-center gap-1.5 rounded-full py-2 text-xs transition ${t.primaryBtn}`}
+                                  className={`inline-flex flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-full px-4 py-2 text-xs transition ${t.primaryBtn}`}
                                 >
-                                  <CheckCircle2 className="h-3.5 w-3.5" /> Accept for Training
+                                  <CheckCircle2 className="h-3.5 w-3.5 shrink-0" /> Accept for Training
                                 </button>
                                 <button
                                   onClick={() => decideCandidate(c.id, 'reject', c.name)}
-                                  className={`inline-flex items-center justify-center gap-1.5 rounded-lg border px-4 py-2 text-xs font-medium ${t.roseBtn}`}
+                                  className={`inline-flex shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg border px-4 py-2 text-xs font-medium ${t.roseBtn}`}
                                 >
-                                  <XCircle className="h-3.5 w-3.5" /> Reject
+                                  <XCircle className="h-3.5 w-3.5 shrink-0" /> Reject
                                 </button>
                               </div>
                             ) : (
@@ -1730,13 +1783,13 @@ export default function App() {
                                 </a>
                                 <button
                                   onClick={() => onboardCandidate(c.id, c.name)}
-                                  className={`inline-flex items-center gap-1.5 rounded-full px-4 py-2 text-xs transition ${t.primaryBtn}`}
+                                  className={`inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full px-4 py-2 text-xs transition ${t.primaryBtn}`}
                                 >
-                                  <UserCheck className="h-3.5 w-3.5" /> Approve Onboarding
+                                  <UserCheck className="h-3.5 w-3.5 shrink-0" /> Approve Onboarding
                                 </button>
                                 <button
                                   onClick={() => decideCandidate(c.id, 'reject', c.name)}
-                                  className={`rounded-lg border px-4 py-2 text-xs font-medium ${t.roseBtn}`}
+                                  className={`shrink-0 whitespace-nowrap rounded-lg border px-4 py-2 text-xs font-medium ${t.roseBtn}`}
                                 >
                                   Decline
                                 </button>
