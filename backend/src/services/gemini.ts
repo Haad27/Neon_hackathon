@@ -255,6 +255,8 @@ function buildFallbackReply(
       `• *Stock:* ${matchedProduct.stock > 0 ? `${matchedProduct.stock} units available` : 'Currently out of stock'}`,
       '',
       'To place an order, just reply with the quantity, your city, and delivery address!',
+      '',
+      `🌐 More details & order online: ${SITE_LINKS.storefront}`,
     ].filter((l) => l !== '');
     return {
       intent: 'ORDER_INQUIRY',
@@ -419,7 +421,7 @@ CUSTOMER vs JOB APPLICANT (CV):
 CUSTOMER INTENTS:
 1. Available products -> list available products with category, PKR price, and stock.
 2. Product types/categories -> list all ${categories.length} categories (${categories.join(', ')}) with products in each.
-3. Specific product / Availability check ("is X available?", "do you have X?") -> ALWAYS check the live Catalog above and answer dynamically with the exact stock status (in stock count or out of stock), PKR price, tagline, and key specs (or suggest the closest matching items if not found), plus the storefront URL (${SITE_LINKS.storefront}) when helpful.
+3. Specific product / Availability check ("is X available?", "do you have X?", or asking for details about a product) -> ALWAYS check the live Catalog above and answer dynamically with the exact stock status (in stock count or out of stock), PKR price, tagline, and key specs/description (or suggest the closest matching items if not found), and ALWAYS include the website link (${SITE_LINKS.storefront}) at the end for more details.
 4. Order placement ("PLACE_ORDER"):
    - Extract "extractedProductSlug" (exact slug from catalog), "extractedQuantity", "extractedCity", "extractedAddress", "extractedPhone".
    - NEVER say "Order Confirmed" in "replyDraft" — our backend first asks the user for final confirmation and only confirms the order after the user explicitly confirms.
