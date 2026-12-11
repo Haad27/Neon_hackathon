@@ -1,0 +1,180 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Karobar People — Hiring, Training &amp; Onboarding</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    href="https://fonts.googleapis.com/css2?family=Montserrat:wght@300;400;500;700&display=swap"
+    rel="stylesheet"
+  />
+  <link rel="stylesheet" href="css/tokens.css" />
+  <link rel="stylesheet" href="css/styles.css" />
+
+  <script defer src="js/config.js?v=20261212b"></script>
+  <script defer src="js/data/sampleApplicants.js?v=20261212b"></script>
+  <script defer src="js/services/atsService.js?v=20261212b"></script>
+  <script defer src="js/adapters/adminAndAttendanceBridge.js?v=20261212b"></script>
+  <script defer src="js/app.js?v=20261212b"></script>
+</head>
+<body>
+  <header class="site-nav">
+    <div class="container site-nav__inner">
+      <a href="#top" class="brand-mark">
+        <svg class="brand-mark__infinity" viewBox="0 0 42 24" fill="none" aria-hidden="true">
+          <path
+            d="M11.2 4C6.1 4 2.5 7.9 2.5 12.2C2.5 16.6 5.9 20 10.6 20C14.7 20 17.7 17.2 21 12.1C24.3 7 27.3 4 31.4 4C36.1 4 39.5 7.4 39.5 11.8C39.5 16.1 35.9 20 30.8 20C26.7 20 23.8 17.3 21 13"
+            stroke="currentColor"
+            stroke-width="3.2"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+          />
+        </svg>
+        <span>Karobar People</span>
+        <span class="brand-mark__tag">HR Portal</span>
+      </a>
+
+      <!-- Separate Top Navigation Tabs -->
+      <nav aria-label="Module Tabs">
+        <ul class="site-nav__links" role="tablist">
+          <li>
+            <button type="button" class="btn btn-primary" data-tab-target="hiring" role="tab" aria-selected="true">
+              Hiring
+            </button>
+          </li>
+          <li>
+            <button type="button" class="btn btn-secondary" data-tab-target="training" role="tab" aria-selected="false">
+              Training
+            </button>
+          </li>
+          <li>
+            <button type="button" class="btn btn-secondary" data-tab-target="onboarding" role="tab" aria-selected="false">
+              Onboarding
+            </button>
+          </li>
+        </ul>
+      </nav>
+
+      <div class="site-nav__actions">
+        <span class="type-small" id="nav-stats-summary">0 Screened · 0 Training · 0 Onboarded</span>
+      </div>
+    </div>
+  </header>
+
+  <main id="top">
+    <!-- TAB 1: HIRING (API CV Intake + AI Skill & ATS Analysis) -->
+    <section id="tab-hiring" class="section-dark" role="tabpanel">
+      <div class="container">
+        <div class="section-header">
+          <div class="section-header__copy">
+            <span class="eyebrow-pill eyebrow-pill--dark">Hiring · AI Skill &amp; ATS Analysis</span>
+            <h1 class="type-display-2">Analyze incoming CVs with AI.</h1>
+            <p class="type-body">
+              CVs arrive directly via API from the intake module. Gemini 3.5 Flash Lite extracts
+              applicant skills, experience, and ATS score, then sends recommendations to Admin.
+            </p>
+          </div>
+          <button type="button" class="btn btn-primary-dark" id="sync-incoming-cvs-btn">
+            Sync Incoming CVs from API
+          </button>
+        </div>
+
+        <!-- Incoming CV Notification Banner (Top) -->
+        <div
+          id="cv-notification-banner"
+          class="dark-card"
+          style="margin-bottom: 24px; padding: 16px 24px; border-color: rgba(71, 165, 250, 0.5); background: rgba(0, 100, 224, 0.16);"
+          hidden
+        >
+          <div style="display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px;">
+            <div>
+              <span class="eyebrow-pill eyebrow-pill--dark" style="margin-bottom: 6px;">New CV Received</span>
+              <div class="type-h3" id="cv-banner-title">Incoming Candidate</div>
+              <div class="type-caption" id="cv-banner-detail">Waiting for incoming CV...</div>
+            </div>
+            <span class="type-small" id="cv-banner-time" style="color: #B8C2CC;">Just now</span>
+          </div>
+        </div>
+
+        <div class="hiring-layout">
+          <!-- Left: Automated ATS Scoring -->
+          <div class="dark-card">
+            <h3 class="type-h1" style="font-size: 26px;">Analyze CVs &amp; ATS Scoring</h3>
+            <p class="type-caption" style="margin-top: 6px; margin-bottom: 20px;">
+              Incoming WhatsApp CVs arrive automatically via the API bridge. Run AI skill extraction and ATS scoring below.
+            </p>
+
+            <div class="form-stack">
+              <button type="button" class="btn btn-primary-dark" id="run-ats-scoring-btn">
+                Analyze CVs &amp; Run ATS Scoring
+              </button>
+            </div>
+          </div>
+
+          <!-- Right: Ranked Applicants from API -->
+          <div>
+            <div class="applicant-list" id="applicant-list">
+              <!-- Populated by js/app.js -->
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 2: TRAINING -->
+    <section id="tab-training" class="section-light" role="tabpanel" hidden>
+      <div class="container">
+        <div class="section-header">
+          <div class="section-header__copy">
+            <span class="eyebrow-pill eyebrow-pill--light">Training</span>
+            <h2 class="type-display-2">Complete training. Notify Admin.</h2>
+            <p class="type-body">
+              Admin-approved candidates complete their assigned training modules here. Completion
+              automatically notifies the Admin Website.
+            </p>
+          </div>
+        </div>
+
+        <div class="training-grid" id="training-grid">
+          <!-- Populated by js/app.js -->
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 3: ONBOARDING -->
+    <section id="tab-onboarding" class="section-soft" role="tabpanel" hidden>
+      <div class="container">
+        <div class="section-header">
+          <div class="section-header__copy">
+            <span class="eyebrow-pill eyebrow-pill--light">Onboarding → Attendance</span>
+            <h2 class="type-display-2">Onboarded staff sync to Karobar Hazri.</h2>
+            <p class="type-body">
+              Once Admin gives final onboarding approval, the employee is automatically registered in
+              the Karobar Hazri attendance website with their Employee ID and Role.
+            </p>
+          </div>
+        </div>
+
+        <div class="onboarding-grid" id="onboarding-grid">
+          <!-- Populated by js/app.js -->
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container" style="display: flex; justify-content: space-between; flex-wrap: wrap; gap: 16px;">
+      <div class="type-small">
+        Karobar People · Hiring, Training &amp; Onboarding
+      </div>
+      <div class="type-small">
+        Connected to: Admin Website API &amp; Karobar Hazri Attendance
+      </div>
+    </div>
+  </footer>
+
+  <div class="toast-stack" id="toast-stack" aria-live="polite"></div>
+</body>
+</html>

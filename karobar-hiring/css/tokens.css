@@ -1,0 +1,96 @@
+/* ==========================================================================
+   Design Tokens — Meta Store ("Dolly" + FDS) Inspired System
+   Aligned strictly with DESIGN.md
+   ========================================================================== */
+
+:root {
+  /* Primary Brand Colors */
+  --meta-blue: #0064E0;
+  --meta-blue-hover: #0143B5;
+  --meta-blue-pressed: #004BB9;
+  --meta-blue-light: #47A5FA;
+  --facebook-blue: #1877F2;
+  --link-blue: #385898;
+
+  /* Product / Context Accents (do not mix in the same section) */
+  --work-purple: #6441D2;
+
+  /* Surface & Background Colors */
+  --surface-white: #FFFFFF;
+  --dolly-bg-grey: #F1F4F7;
+  --surface-warm-gray: #F7F8FA;
+  --surface-web-wash: #F0F2F5;
+  --surface-linen: #F2F0E6;
+  --surface-baby-blue: #E8F3FF;
+  --surface-near-black: #1C1E21;
+  --surface-oculus-light: #181A1B;
+  --surface-oculus-dark: #000000;
+  --surface-overlay: rgba(0, 0, 0, 0.6);
+  --surface-nav-glass: rgba(241, 244, 247, 0.8);
+
+  /* Neutrals & Text */
+  --text-primary: #050505;
+  --dolly-text-primary: #1C2B33;
+  --icon-secondary: #465A69;
+  --secondary-text: #65676B;
+  --dolly-text-secondary: #5D6C7B;
+  --section-header: #4B4C4F;
+  --fds-button-text: #444950;
+  --disabled-text: #BCC0C4;
+  --dolly-cta-disabled: #DEE3E9;
+  --dolly-cta-disabled-text: #8595A4;
+  --input-border-color: #CED0D4;
+  --divider-gray: #DEE3E9;
+  --cta-gray-border: #CBD2D9;
+  --dark-gray-border: #909396;
+  --secondary-pill-border: rgba(10, 19, 23, 0.12);
+  --glimmer-base: #979A9F;
+
+  /* Semantic Colors */
+  --success-green: #31A24C;
+  --store-success: #007D1E;
+  --error-red: #E41E3F;
+  --store-error: #C80A28;
+  --warning-amber: #F7B928;
+  --positive-bg: rgba(36, 228, 0, 0.15);
+  --error-bg: rgba(255, 123, 145, 0.15);
+  --warning-bg: rgba(255, 226, 0, 0.15);
+  --info-bg: rgba(0, 145, 255, 0.15);
+
+  /* Typography */
+  --font-primary: 'Optimistic VF', 'Montserrat', 'Helvetica Neue', Helvetica, Arial, 'Noto Sans', sans-serif;
+  --font-secondary: Helvetica, Arial, sans-serif;
+  --font-mono: 'SFMono-Regular', Consolas, 'Liberation Mono', Menlo, monospace;
+
+  /* Spacing System (8px base unit) */
+  --space-1: 1px;
+  --space-2: 4px;
+  --space-3: 8px;
+  --space-4: 10px;
+  --space-5: 12px;
+  --space-6: 14px;
+  --space-7: 16px;
+  --space-8: 18px;
+  --space-9: 24px;
+  --space-10: 32px;
+  --space-11: 40px;
+  --space-12: 48px;
+  --space-13: 64px;
+  --space-14: 80px;
+
+  /* Radii */
+  --radius-sm: 8px;
+  --card-corner-radius: 20px;
+  --radius-feature: 24px;
+  --radius-pill: 100px;
+
+  /* Shadows (Light Surfaces Only) */
+  --shadow-level-1: 0 2px 4px 0 rgba(0, 0, 0, 0.1);
+  --shadow-level-2: 0 12px 28px 0 rgba(0, 0, 0, 0.2), 0 2px 4px 0 rgba(0, 0, 0, 0.1);
+  --shadow-inset-glass: inset 0 1px 0 0 rgba(255, 255, 255, 0.5);
+
+  /* Layout */
+  --container-max: 1440px;
+  --nav-height-desktop: 56px;
+  --nav-height-mobile: 48px;
+}
