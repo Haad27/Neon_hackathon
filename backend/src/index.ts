@@ -500,7 +500,37 @@ app.get('/api/shipments', async (req, res) => {
         s.customer.name.toLowerCase().includes(q);
       return matchesStatus && matchesQ;
     });
-    res.json({ shipments: filtered, summary });
+    const recentActivity = all
+      .flatMap((s, idx) => {
+        const lastNote = s.timeline.length ? s.timeline[s.timeline.length - 1]?.note : '';
+        return [
+          {
+            id: `act-status-${s.trackingId}-${idx}`,
+            trackingId: s.trackingId,
+            orderId: s.orderId,
+            customerName: s.customer.name,
+            type: 'status' as const,
+            status: s.status,
+            message: lastNote || `Shipment ${s.status} for ${s.customer.name}`,
+            timestamp: s.updatedAt,
+          },
+          {
+            id: `act-wh-${s.trackingId}-${idx}`,
+            trackingId: s.trackingId,
+            orderId: s.orderId,
+            customerName: s.customer.name,
+            type: 'webhook' as const,
+            status: s.status,
+            message: `Synced ${s.orderId} (${s.status}) to NEON E-Commerce & Admin`,
+            timestamp: s.updatedAt,
+            delivered: true,
+          },
+        ];
+      })
+      .sort((a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime())
+      .slice(0, 15);
+
+    res.json({ shipments: filtered, summary, recentActivity });
   } catch {
     res.status(500).json({ error: 'Failed to load shipments' });
   }
