@@ -463,29 +463,12 @@ export async function analyzeWhatsAppInput(params: {
 }): Promise<WhatsAppAnalysis> {
   const hasAudio = Boolean(params.audioBase64 && params.audioMimeType);
   let rawText = params.text || '';
-  let voiceTranscript: string | undefined;
-  let voiceSpokenLanguage: ReplyLanguage | undefined;
-  let voiceExplicitLangPref: ReplyLanguage | undefined;
+  const voiceTranscript: string | undefined = undefined;
+  const voiceSpokenLanguage: ReplyLanguage | undefined = undefined;
+  const voiceExplicitLangPref: ReplyLanguage | undefined = undefined;
 
-  // Step 1: For voice notes, run a fast dedicated transcription + language detection call first
-  // so Urdu, English, and Roman Urdu audio is never bogged down by the full product catalog.
-  if (hasAudio) {
-    try {
-      const voiceRes = await transcribeVoiceNote(params.audioBase64!, params.audioMimeType!);
-      voiceTranscript = voiceRes.transcript;
-      voiceSpokenLanguage = voiceRes.spokenLanguage;
-      voiceExplicitLangPref = voiceRes.explicitLanguagePreference;
-      rawText = rawText ? `${rawText}\n${voiceTranscript}` : voiceTranscript;
-      console.log(
-        `[Gemini] Voice transcribed (${voiceRes.modelUsed}, lang=${voiceSpokenLanguage}): "${voiceTranscript.slice(0, 100)}"`
-      );
-    } catch (voiceErr) {
-      console.error(
-        '[Gemini] Dedicated voice transcription failed, will retry inline:',
-        voiceErr instanceof Error ? voiceErr.message : voiceErr
-      );
-    }
-  }
+  // Single-call multimodal path: send audio + live catalog together in one Gemini request
+  // to avoid the latency of two sequential Gemini calls on every voice message.
 
   const { products, categories, compactSummary: catalogSummary } = await getLiveCatalog();
   const matchedProducts = findMatchingProducts(rawText, products, 12);

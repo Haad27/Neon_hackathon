@@ -865,6 +865,7 @@ async function processSingleNotification(): Promise<boolean> {
     let audioBase64: string | undefined;
     let audioMimeType: string | undefined;
     let mediaUrl: string | undefined;
+    let storageUploadPromise: Promise<string | undefined> | null = null;
     let hasDocument = false;
     let documentText = '';
 
@@ -921,21 +922,23 @@ async function processSingleNotification(): Promise<boolean> {
             rawText = rawText || `[Document: ${fileName}]`;
           }
 
-          // Persist to storage in its own try/catch so S3/storage errors never block Gemini audio/CV processing
-          try {
-            const stored = await saveUploadedFile(
-              buf,
-              fileName,
-              isAudioMsg ? 'VM' : 'CVs',
-              cleanMimeType || (isAudioMsg ? 'audio/ogg' : undefined)
-            );
-            mediaUrl = stored.url;
-            console.log(
-              `[Storage] Uploaded WhatsApp ${isAudioMsg ? 'voice note' : 'document'} to ${stored.storageProvider}: ${stored.key}`
-            );
-          } catch (storageErr) {
-            console.error('[Storage] Upload failed (continuing with in-memory buffer):', storageErr);
-          }
+          // Upload to storage in parallel so S3 latency never delays the Gemini reply
+          storageUploadPromise = saveUploadedFile(
+            buf,
+            fileName,
+            isAudioMsg ? 'VM' : 'CVs',
+            cleanMimeType || (isAudioMsg ? 'audio/ogg' : undefined)
+          )
+            .then((stored) => {
+              console.log(
+                `[Storage] Uploaded WhatsApp ${isAudioMsg ? 'voice note' : 'document'} to ${stored.storageProvider}: ${stored.key}`
+              );
+              return stored.url;
+            })
+            .catch((storageErr) => {
+              console.error('[Storage] Upload failed (continuing with in-memory buffer):', storageErr);
+              return undefined;
+            });
         } else {
           console.error(`[WhatsApp] Media download failed with HTTP ${mediaResp.status} for ${fileName}`);
         }
@@ -1168,6 +1171,10 @@ async function processSingleNotification(): Promise<boolean> {
       console.log(
         `[WhatsApp] Auto-replied in ${Date.now() - startedAt}ms (intent=${analysis.intent}, lang=${replyLang}, model=${analysis.modelUsed}, sent=${sendResult.sent}) to ${chatId}`
       );
+    }
+
+    if (storageUploadPromise) {
+      mediaUrl = await storageUploadPromise;
     }
 
     await query(
