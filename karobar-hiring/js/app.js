@@ -10,7 +10,8 @@
     activeTab: 'hiring',
     applicants: [],
     staff: [],
-    nextEmpNum: 2001
+    nextEmpNum: 2001,
+    dataSource: null
   };
 
   const dom = {};
@@ -170,21 +171,36 @@
     };
   }
 
-  async function loadCandidatesFromBackend() {
-    if (!Config.externalAdminApiUrl) return 0;
-    const [rows, staffRows] = await Promise.all([
-      bridge.fetchIncomingCvsFromApi(),
-      bridge.fetchStaffFromApi().catch(() => [])
-    ]);
-    if (Array.isArray(rows)) {
-      state.applicants = rows.map(mapBackendCandidate);
-      state.applicants.sort((a, b) => b.atsScore - a.atsScore);
-    }
-    if (Array.isArray(staffRows)) {
-      state.staff = staffRows;
-    }
+  function loadSampleData() {
+    state.applicants = (SampleData.SAMPLE_CANDIDATES || []).map(mapBackendCandidate);
+    state.applicants.forEach((a) => {
+      a.source = 'SAMPLE_DATA';
+      a.dbId = null; // never push sample rows to the live API
+    });
+    state.applicants.sort((a, b) => b.atsScore - a.atsScore);
+    state.staff = (SampleData.SAMPLE_STAFF || []).slice();
+    state.dataSource = 'sample';
     renderAll();
     return state.applicants.length;
+  }
+
+  async function loadCandidatesFromBackend(opts) {
+    if (!Config.externalAdminApiUrl) return loadSampleData();
+    const [rows, staffRows] = await Promise.all([
+      bridge.fetchIncomingCvsFromApi(opts),
+      bridge.fetchStaffFromApi(opts).catch(() => null)
+    ]);
+    if (Array.isArray(rows) && rows.length) {
+      state.applicants = rows.map(mapBackendCandidate);
+      state.applicants.sort((a, b) => b.atsScore - a.atsScore);
+      if (Array.isArray(staffRows)) state.staff = staffRows;
+      state.dataSource = 'live';
+      renderAll();
+      return state.applicants.length;
+    }
+    // Live DB reachable but empty: show sample data so the demo is never blank.
+    if (state.dataSource === 'sample') return state.applicants.length;
+    return loadSampleData();
   }
 
   function getUnifiedOnboardedStaff() {
@@ -243,8 +259,11 @@
     );
     const onboardedList = getUnifiedOnboardedStaff();
 
+    const sourceLabel =
+      state.dataSource === 'live' ? '● Live Neon DB' :
+      state.dataSource === 'sample' ? '○ Sample Data' : '… Connecting';
     dom.navStatsSummary.textContent =
-      `${state.applicants.length} Screened · ${trainingList.length} Training · ${onboardedList.length} Onboarded`;
+      `${state.applicants.length} Screened · ${trainingList.length} Training · ${onboardedList.length} Onboarded · ${sourceLabel}`;
 
     renderApplicants();
     renderTraining(trainingList);
@@ -422,14 +441,16 @@
         if (dom.adminApiUrlInput && dom.adminApiUrlInput.value.trim()) {
           Config.externalAdminApiUrl = dom.adminApiUrlInput.value.trim();
         }
+        showToast('Syncing', 'Fetching candidates from Admin API (may take ~30s if the server is waking up)...', 'info');
         const count = await loadCandidatesFromBackend();
-        if (!count) {
-          showToast('No Candidates', 'No candidates found in Neon database yet.', 'info');
-          return;
+        if (state.dataSource === 'live') {
+          showToast('Synced with Neon DB', `Loaded ${count} candidates across Hiring, Training & Onboarding.`, 'success');
+        } else {
+          showToast('Showing Sample Data', 'Live database has no candidates yet.', 'info');
         }
-        showToast('Synced with Neon DB', `Loaded ${count} candidates across Hiring, Training & Onboarding.`, 'success');
       } catch (err) {
-        showToast('API Sync Error', err.message, 'info');
+        if (state.dataSource !== 'live') loadSampleData();
+        showToast('API Sync Error', `${err.message}. Showing ${state.dataSource === 'live' ? 'last synced' : 'sample'} data.`, 'info');
       }
     });
 
@@ -518,14 +539,28 @@
     switchTab('hiring');
     renderAll();
 
-    try {
-      await loadCandidatesFromBackend();
-    } catch (err) {
-      console.warn('[KarobarHiring] Initial backend sync skipped:', err.message);
-    }
-
     // Public API hook for incoming CVs from partner module
     global.KarobarHiring.receiveCvFromApi = processAndScoreApplicant;
+
+    // Show sample data immediately if the live API is slow (Render cold start),
+    // then replace it with live Neon DB data as soon as it arrives.
+    const sampleTimer = setTimeout(() => {
+      if (state.dataSource !== 'live') loadSampleData();
+    }, 4000);
+    try {
+      await loadCandidatesFromBackend({ attempts: 4, timeoutMs: 45000 });
+    } catch (err) {
+      console.warn('[KarobarHiring] Live sync failed, using sample data:', err.message);
+      if (state.dataSource !== 'live') loadSampleData();
+    } finally {
+      clearTimeout(sampleTimer);
+    }
+
+    // Keep in sync with the Admin dashboard (decisions made there show up here).
+    setInterval(() => {
+      if (document.hidden) return;
+      loadCandidatesFromBackend({ attempts: 1, timeoutMs: 20000 }).catch(() => {});
+    }, 20000);
   }
 
   document.addEventListener('DOMContentLoaded', bootstrap);

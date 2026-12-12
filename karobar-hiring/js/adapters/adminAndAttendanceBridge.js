@@ -22,23 +22,46 @@
       return () => this._listeners.delete(fn);
     }
 
-    async fetchIncomingCvsFromApi() {
+    /**
+     * GET JSON with timeout + retries. The Admin API is hosted on Render's free
+     * tier, which can take 30-60s to wake up, so a single plain fetch often fails.
+     */
+    async _getJson(path, { attempts = 3, timeoutMs = 25000 } = {}) {
+      let lastErr;
+      for (let i = 0; i < attempts; i++) {
+        const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+        const timer = ctrl ? setTimeout(() => ctrl.abort(), timeoutMs) : null;
+        try {
+          const sep = path.includes('?') ? '&' : '?';
+          const res = await fetch(`${this.config.externalAdminApiUrl}${path}${sep}_t=${Date.now()}`, {
+            cache: 'no-store',
+            signal: ctrl ? ctrl.signal : undefined
+          });
+          if (!res.ok) throw new Error(`${path} HTTP ${res.status}`);
+          return await res.json();
+        } catch (err) {
+          lastErr = err && err.name === 'AbortError' ? new Error(`${path} timed out`) : err;
+          if (i < attempts - 1) await new Promise((r) => setTimeout(r, 2000 * (i + 1)));
+        } finally {
+          if (timer) clearTimeout(timer);
+        }
+      }
+      throw lastErr;
+    }
+
+    async fetchIncomingCvsFromApi(opts) {
       if (!this.config.externalAdminApiUrl) {
         return [];
       }
-      const res = await fetch(`${this.config.externalAdminApiUrl}/candidates`);
-      if (!res.ok) throw new Error(`Incoming CV API HTTP ${res.status}`);
-      const data = await res.json();
+      const data = await this._getJson('/candidates', opts);
       return Array.isArray(data) ? data : (data.candidates || []);
     }
 
-    async fetchStaffFromApi() {
+    async fetchStaffFromApi(opts) {
       if (!this.config.externalAdminApiUrl) {
         return [];
       }
-      const res = await fetch(`${this.config.externalAdminApiUrl}/staff`);
-      if (!res.ok) throw new Error(`Staff API HTTP ${res.status}`);
-      const data = await res.json();
+      const data = await this._getJson('/staff', opts);
       return Array.isArray(data) ? data : (data.staff || []);
     }
 
