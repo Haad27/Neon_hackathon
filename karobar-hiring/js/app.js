@@ -419,7 +419,9 @@
 
     dom.syncIncomingCvsBtn.addEventListener('click', async () => {
       try {
-        Config.externalAdminApiUrl = dom.adminApiUrlInput.value.trim() || Config.externalAdminApiUrl;
+        if (dom.adminApiUrlInput && dom.adminApiUrlInput.value.trim()) {
+          Config.externalAdminApiUrl = dom.adminApiUrlInput.value.trim();
+        }
         const count = await loadCandidatesFromBackend();
         if (!count) {
           showToast('No Candidates', 'No candidates found in Neon database yet.', 'info');
