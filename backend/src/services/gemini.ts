@@ -140,7 +140,7 @@ Return ONLY valid JSON (no markdown fences):
     { text: transcribePrompt },
   ];
 
-  const res = await generateWithFallback(VOICE_MODELS, contents, 30000);
+  const res = await generateWithFallback(VOICE_MODELS, contents, 65000);
   const cleaned = res.text.replace(/```json|```/g, '').trim();
   try {
     const parsed = JSON.parse(cleaned);
@@ -635,7 +635,7 @@ Return ONLY valid JSON (no markdown fences):
     const res = await generateWithFallback(
       attachAudioInline ? VOICE_MODELS : TEXT_MODELS,
       contents,
-      attachAudioInline ? 35000 : 25000
+      attachAudioInline ? 65000 : 30000
     );
     const cleaned = res.text.replace(/```json|```/g, '').trim();
     const parsed = JSON.parse(cleaned);
